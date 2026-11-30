@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 /// The bottom tab bar. Adding a new section to the app is a one-line change here

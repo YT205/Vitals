@@ -15,10 +15,10 @@ whole document before making changes.
 - **Always verify with real builds**, both targets:
   ```bash
   xcodebuild -project Vitals.xcodeproj -scheme Vitals \
-    -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+    -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
     -configuration Debug CODE_SIGNING_ALLOWED=NO build
   xcodebuild -project Vitals.xcodeproj -scheme VitalsWatch \
-    -destination 'platform=watchOS Simulator,name=Apple Watch Series 11 (46mm)' \
+    -destination 'platform=watchOS Simulator,name=Apple Watch Series 12 (46mm)' \
     -configuration Debug CODE_SIGNING_ALLOWED=NO build
   ```
   Pipe output to a log file and grep for `error:` — full logs overflow context.
@@ -26,8 +26,8 @@ whole document before making changes.
   chained commands hang; write the message to `/tmp/msg.txt` and use
   `git commit -F`. Long command chains mixing several `swiftc`/`git` calls
   have hung twice; keep chains short and run steps as separate commands.
-- Commit early and often, conventional commits style. Never push; there is no
-  remote. User's Team ID belongs in `DEVELOPMENT_TEAM` in project.yml (top
+- Commit early and often, conventional commits style. Never push unless asked
+  (remote: origin = github.com/YT205/Vitals). User's Team ID belongs in `DEVELOPMENT_TEAM` in project.yml (top
   `settings.base`) or signing breaks on every regenerate.
 - Deployment targets: **iOS 26.0** (required by FoundationModels), watchOS
   11.0. Swift language mode pinned to 5 with minimal strict concurrency in
@@ -256,10 +256,10 @@ open Vitals.xcodeproj      # or build headless as below
 Build/verify (always both, log-and-grep — full output floods context):
 ```bash
 xcodebuild -project Vitals.xcodeproj -scheme Vitals \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
   CODE_SIGNING_ALLOWED=NO build > /tmp/ios.log 2>&1; grep -c "error:" /tmp/ios.log
 xcodebuild -project Vitals.xcodeproj -scheme VitalsWatch \
-  -destination 'platform=watchOS Simulator,name=Apple Watch Series 11 (46mm)' \
+  -destination 'platform=watchOS Simulator,name=Apple Watch Series 12 (46mm)' \
   CODE_SIGNING_ALLOWED=NO build > /tmp/watch.log 2>&1; grep -c "error:" /tmp/watch.log
 ```
 Warnings hide in incremental builds; use a fresh `-derivedDataPath` to
