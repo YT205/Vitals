@@ -118,7 +118,7 @@ phone through the per-file list in `project.yml`:
 ## Build order
 
 0. ✅ Baseline: builds clean on Xcode 27.2.
-1. **Recording mode (de-risk).** The watch records raw motion per set
+1. ✅ (built, untested on device) **Recording mode (de-risk).** The watch records raw motion per set
    during workouts; the phone records stack sets from a simple screen.
    Recordings sync to the phone and show up in the Files app. Collect
    incline dumbbell and 4–5 stack exercises over one or two sessions.
@@ -131,6 +131,32 @@ phone through the per-file list in `project.yml`:
 5. Live stack counting (On Stack screen and watch messaging).
 6. Polish: auto-detect when a set ends, re-train, accuracy per exercise,
    battery check (sensors only run during sets).
+
+## Step 1 — what's built
+
+- Watch: every set started with **Start Set** records left-wrist motion at
+  50 Hz (toggle: "Record motion" at the bottom of the workout list; a red
+  REC shows during the set). Files are written when the workout ends, using
+  the final reps/weight, so **correct the reps on the watch before Finish**.
+  They go to the phone with `transferFile`.
+- Phone: Settings › Rep Counting Lab › **Stack Recorder**. While open (the
+  screen stays awake), watch sets start and stop it automatically and the
+  watch shows a green "iPhone" badge. The confirmed reps are copied in
+  when the watch file arrives. Manual Start/Stop plus a reps prompt works
+  without the watch.
+- Files: `Documents/MotionRecordings/*.json` (Files › On My iPhone ›
+  Vitals), or export from the Lab. Format: `Vitals/Core/Motion/MotionRecording.swift`
+  (column arrays, about 370 KB per minute).
+
+### Gym session checklist
+
+1. Phone in Stack Recorder, on the top plate (MagSafe mount if possible).
+2. Start each set on the watch, do the reps, End Set; fix the reps on the
+   watch if they differ from the plan.
+3. Include a few awkward sets on purpose: a partial last rep, a pause
+   mid-set, a re-grip.
+4. Finish the workout on the watch, then check the Lab: watch and iPhone
+   counts, and "Missing rep count" should be 0.
 
 ## Risks
 

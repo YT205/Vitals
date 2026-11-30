@@ -18,6 +18,13 @@ enum SyncKeys {
     static let finishedWorkout = "finishedWorkout"
     /// Watch -> phone live message asking for an immediate library reply.
     static let requestTemplates = "requestTemplates"
+    /// Watch -> phone live message: a set started/stopped (motion recording).
+    static let motionEvent = "motionEvent"
+    /// Phone -> watch reply: whether the stack recorder picked the event up.
+    static let motionArmed = "motionArmed"
+    /// File-transfer metadata: the watch set a motion recording belongs to.
+    static let motionSetID = "motionSetID"
+    static let motionActualReps = "motionActualReps"
 }
 
 // MARK: - Phone -> Watch
@@ -60,6 +67,26 @@ struct SyncPerformedSet: Codable {
     let reps: Int
     let durationSeconds: Double
     let restSeconds: Int
+}
+
+// MARK: - Motion recording (rep-counting data collection)
+
+/// Sent live from the watch when a set starts or stops, so a phone sitting on
+/// the weight stack can record the same set.
+struct SyncMotionEvent: Codable {
+    enum Kind: String, Codable {
+        case start
+        case stop
+        /// The set was abandoned (workout ended mid-set): discard.
+        case cancel
+    }
+
+    let kind: Kind
+    let setID: UUID
+    let exerciseName: String
+    let setNumber: Int
+    let weightKg: Double
+    let plannedReps: Int
 }
 
 // MARK: - Coding helpers

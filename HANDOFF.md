@@ -12,6 +12,8 @@ whole document before making changes.
   `xcodegen generate`. New Swift files under existing source dirs are picked
   up automatically; target settings, entitlements, Info.plist keys, and new
   targets go in `project.yml`.
+- `project.yml` defines the `Vitals` and `VitalsWatch` schemes explicitly,
+  so headless builds work right after regenerating.
 - **Always verify with real builds**, both targets:
   ```bash
   xcodebuild -project Vitals.xcodeproj -scheme Vitals \
@@ -155,6 +157,17 @@ app-driven reloads). Water widget's +8oz is an `AppIntent` that queues a
 `PendingWater` + bumps the snapshot optimistically; the app drains the queue
 into HealthKit + SwiftData on launch/scene-active
 (`SnapshotPublisher.drainPendingWater`, clears queue first for idempotency).
+
+## Rep counting (in progress, `docs/REP_COUNTING_PLAN.md`)
+
+`Core/Motion/`: `MotionRecording` (Codable file format) and `MotionRecorder`
+(CMDeviceMotion buffer) are shared with the watch via the per-file list.
+`MotionRecordingStore` and `StackRecorder` are phone only. The watch records
+each set and writes the files at `endWorkout` (so they carry the corrected
+reps), then sends them with `transferFile`. The phone moves them into
+Documents/MotionRecordings (visible in Files). Live `SyncMotionEvent`
+messages start and stop the phone's Stack Recorder. UI: Settings › Rep
+Counting Lab.
 
 ## AI recovery (`Features/Recovery/AI/`)
 

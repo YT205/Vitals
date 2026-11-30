@@ -22,11 +22,17 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Vitals reads your Apple Health data so it can show your vitals, sleep and activity on the Health tab.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Vitals saves the workouts and water you log back to Apple Health so the data stays yours and survives reinstalling the app.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Vitals records the weight stack's movement to count your reps.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UILaunchScreen</key>
 	<dict/>

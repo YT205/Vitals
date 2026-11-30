@@ -63,6 +63,11 @@ targets:
           - UIInterfaceOrientationPortrait
         UIUserInterfaceStyle: Automatic
         ITSAppUsesNonExemptEncryption: false
+        # Motion recordings (Documents/MotionRecordings) show up in Files.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        NSMotionUsageDescription: >-
+          Vitals records the weight stack's movement to count your reps.
         NSHealthShareUsageDescription: >-
           Vitals reads your Apple Health data so it can show your vitals,
           sleep and activity on the Health tab.
@@ -90,6 +95,8 @@ targets:
       - path: Vitals/Features/Recovery/RecoveryLibrary.swift
       - path: Vitals/Features/Recovery/RoutinePlayerViewModel.swift
       - path: Vitals/Features/Fitness/Models/Exercise.swift
+      - path: Vitals/Core/Motion/MotionRecording.swift
+      - path: Vitals/Core/Motion/MotionRecorder.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yashst.vitals.watchkitapp
@@ -111,6 +118,8 @@ targets:
         WKCompanionAppBundleIdentifier: com.yashst.vitals
         WKBackgroundModes:
           - workout-processing
+        NSMotionUsageDescription: >-
+          Vitals records your wrist's movement during sets to count your reps.
         NSHealthShareUsageDescription: >-
           Vitals reads your heart rate and activity to show live workout
           metrics and your vitals on the watch.
@@ -144,3 +153,23 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+# Explicit schemes so headless `xcodebuild -scheme ...` works right after
+# `xcodegen generate`, without Xcode having to auto-create them first.
+schemes:
+  Vitals:
+    build:
+      targets:
+        Vitals: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+  VitalsWatch:
+    build:
+      targets:
+        VitalsWatch: all
+    run:
+      config: Debug
+    archive:
+      config: Release

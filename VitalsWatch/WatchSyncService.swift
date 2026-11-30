@@ -71,6 +71,43 @@ final class WatchSyncService: NSObject {
         )
     }
 
+    // MARK: - Motion recording
+
+    /// Whether the phone's stack recorder acknowledged the last set start.
+    /// Nil when no reply came back (phone unreachable or recorder not open).
+    private(set) var phoneStackArmed: Bool?
+
+    /// Tells a phone sitting on the weight stack that a set started/stopped.
+    /// Best effort: only works while the phone app is open and reachable.
+    func sendMotionEvent(_ event: SyncMotionEvent) {
+        if event.kind == .start { phoneStackArmed = nil }
+        guard let session,
+              session.activationState == .activated,
+              session.isReachable,
+              let data = SyncCoder.encode(event) else { return }
+
+        session.sendMessage(
+            [SyncKeys.motionEvent: data],
+            replyHandler: { reply in
+                let armed = reply[SyncKeys.motionArmed] as? Bool ?? false
+                Task { @MainActor in
+                    if event.kind == .start { self.phoneStackArmed = armed }
+                }
+            },
+            errorHandler: nil
+        )
+    }
+
+    /// Queues a recording file for the phone. The file is deleted once the
+    /// transfer finishes (see `didFinish fileTransfer`).
+    func transferMotionRecording(at url: URL, setID: UUID, actualReps: Int) {
+        guard let session, session.activationState == .activated else { return }
+        session.transferFile(url, metadata: [
+            SyncKeys.motionSetID: setID.uuidString,
+            SyncKeys.motionActualReps: actualReps,
+        ])
+    }
+
     // MARK: - Applying pushes
 
     fileprivate func apply(_ context: [String: Any]) {
@@ -117,6 +154,17 @@ extension WatchSyncService: WCSessionDelegate {
                 self.requestTemplates()
             }
         }
+    }
+
+    nonisolated func session(
+        _ session: WCSession,
+        didFinish fileTransfer: WCSessionFileTransfer,
+        error: Error?
+    ) {
+        // Failed transfers keep their file so a future workout can't lose it
+        // silently; successful ones clean up.
+        guard error == nil else { return }
+        try? FileManager.default.removeItem(at: fileTransfer.file.fileURL)
     }
 
     nonisolated func session(

@@ -24,6 +24,8 @@
 	<string>Vitals reads your heart rate and activity to show live workout metrics and your vitals on the watch.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Vitals saves workouts and water you log from the watch to Apple Health.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Vitals records your wrist's movement during sets to count your reps.</string>
 	<key>WKApplication</key>
 	<true/>
 	<key>WKBackgroundModes</key>

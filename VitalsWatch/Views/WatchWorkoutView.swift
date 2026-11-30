@@ -9,6 +9,8 @@ struct WatchWorkoutView: View {
     private var manager: WatchWorkoutManager { .shared }
     private var sync: WatchSyncService { .shared }
 
+    @AppStorage(WatchWorkoutManager.recordMotionKey) private var recordMotion = true
+
     var body: some View {
         if manager.isRunning {
             ActiveWorkoutPages()
@@ -57,6 +59,11 @@ struct WatchWorkoutView: View {
                                         .foregroundStyle(.secondary)
                                 }
                             }
+                        }
+
+                        Toggle(isOn: $recordMotion) {
+                            Label("Record motion", systemImage: "waveform.path.ecg")
+                                .font(.caption2)
                         }
                     }
                     .listStyle(.carousel)
@@ -253,10 +260,35 @@ private struct CurrentSetPage: View {
                     }
                 }
 
+                if manager.phase == .set {
+                    recordingIndicator
+                }
+
                 controls
 
                 setPositionBar
             }
+        }
+    }
+
+    /// Diagnostic for rep-counting data collection: is this set being
+    /// recorded on the wrist, and did the phone on the stack pick it up?
+    @ViewBuilder
+    private var recordingIndicator: some View {
+        let phoneArmed = WatchSyncService.shared.phoneStackArmed == true
+        if manager.isRecordingMotion || phoneArmed {
+            HStack(spacing: 6) {
+                if manager.isRecordingMotion {
+                    Label("REC", systemImage: "circle.fill")
+                        .foregroundStyle(.red)
+                }
+                if phoneArmed {
+                    Label("iPhone", systemImage: "iphone")
+                        .foregroundStyle(.green)
+                }
+            }
+            .font(.system(size: 10, weight: .semibold))
+            .labelStyle(.titleAndIcon)
         }
     }
 

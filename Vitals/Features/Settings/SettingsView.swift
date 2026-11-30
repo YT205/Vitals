@@ -72,6 +72,14 @@ struct SettingsView: View {
                 } header: {
                     Text("Apple Watch Sync")
                 }
+
+                Section {
+                    NavigationLink {
+                        RepLabView()
+                    } label: {
+                        Label("Rep Counting Lab", systemImage: "waveform.path.ecg")
+                    }
+                }
             }
             .navigationTitle("Settings")
             .toolbar {

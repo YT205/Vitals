@@ -41,6 +41,8 @@ final class WatchWorkoutManager: NSObject {
         var durationSeconds: Double = 0
         var isDone = false
         let restSeconds: Int
+        /// The plan's rep target, kept even after `reps` is corrected.
+        var plannedReps = 0
     }
 
     /// Every set of the session, in plan order.
@@ -61,6 +63,25 @@ final class WatchWorkoutManager: NSObject {
     private var setAnchor: Date?
     private var restEndsAt: Date?
     private var tickTask: Task<Void, Never>?
+
+    // MARK: - Motion recording (rep-counting data collection)
+
+    /// UserDefaults key for the "Record motion" toggle. Defaults to on while
+    /// rep counting is being tuned.
+    static let recordMotionKey = "motion.recordSets"
+
+    static var recordMotionEnabled: Bool {
+        UserDefaults.standard.object(forKey: recordMotionKey) as? Bool ?? true
+    }
+
+    private let motionRecorder = MotionRecorder()
+    /// True while the current set's wrist motion is being recorded.
+    private(set) var isRecordingMotion = false
+    private var motionSetStartedAt: Date?
+
+    /// Finished sets' raw motion, held until the workout ends so the rep and
+    /// weight values written into each file are the final, corrected ones.
+    private var pendingMotion: [UUID: (startedAt: Date, samples: MotionSamples)] = [:]
 
     // MARK: - Derived session state
 
@@ -182,7 +203,8 @@ final class WatchWorkoutManager: NSObject {
                         setNumber: planSet.setNumber,
                         weightKg: planSet.weightKg,
                         reps: planSet.reps,
-                        restSeconds: item.restSeconds
+                        restSeconds: item.restSeconds,
+                        plannedReps: planSet.reps
                     )
                 )
             }
@@ -229,6 +251,7 @@ final class WatchWorkoutManager: NSObject {
 
     func endWorkout() async {
         guard let session, let builder else { return }
+        if phase == .set { cancelMotionRecording() }
         goIdle()
         stopTicking()
 
@@ -265,6 +288,7 @@ final class WatchWorkoutManager: NSObject {
             )
             WatchSyncService.shared.sendFinishedWorkout(finished)
         }
+        flushMotionRecordings()
 
         self.session = nil
         self.builder = nil
@@ -289,6 +313,7 @@ final class WatchWorkoutManager: NSObject {
         phase = .set
         Haptics.light()
         startTicking()
+        startMotionRecording()
     }
 
     func endSet() {
@@ -298,6 +323,7 @@ final class WatchWorkoutManager: NSObject {
         if let anchor = setAnchor {
             sets[index].durationSeconds = Date.now.timeIntervalSince(anchor)
         }
+        finishMotionRecording(for: sets[index])
         sets[index].isDone = true
         let restSeconds = sets[index].restSeconds
         setAnchor = nil
@@ -338,6 +364,88 @@ final class WatchWorkoutManager: NSObject {
         restRemaining = 0
         restTotal = 0
         overtimeSeconds = 0
+    }
+
+    // MARK: - Motion recording
+
+    private func motionEvent(_ kind: SyncMotionEvent.Kind, for set: PerformedSet) -> SyncMotionEvent {
+        SyncMotionEvent(
+            kind: kind,
+            setID: set.id,
+            exerciseName: set.exerciseName,
+            setNumber: set.setNumber,
+            weightKg: set.weightKg,
+            plannedReps: set.plannedReps
+        )
+    }
+
+    private func startMotionRecording() {
+        guard let current = currentSet else { return }
+        // The phone may be on the stack even if wrist recording is off.
+        WatchSyncService.shared.sendMotionEvent(motionEvent(.start, for: current))
+
+        guard Self.recordMotionEnabled else { return }
+        if motionRecorder.isRecording { _ = motionRecorder.stop() }
+        isRecordingMotion = motionRecorder.start()
+        motionSetStartedAt = isRecordingMotion ? .now : nil
+    }
+
+    private func finishMotionRecording(for set: PerformedSet) {
+        WatchSyncService.shared.sendMotionEvent(motionEvent(.stop, for: set))
+
+        guard isRecordingMotion else { return }
+        let samples = motionRecorder.stop()
+        isRecordingMotion = false
+        if samples.count > 0, let started = motionSetStartedAt {
+            pendingMotion[set.id] = (started, samples)
+        }
+        motionSetStartedAt = nil
+    }
+
+    private func cancelMotionRecording() {
+        if let current = currentSet {
+            WatchSyncService.shared.sendMotionEvent(motionEvent(.cancel, for: current))
+        }
+        if motionRecorder.isRecording { _ = motionRecorder.stop() }
+        isRecordingMotion = false
+        motionSetStartedAt = nil
+    }
+
+    /// Where recordings wait for transfer. Files are removed once delivered.
+    private static var outboxDirectory: URL {
+        URL.applicationSupportDirectory.appendingPathComponent("MotionOutbox", isDirectory: true)
+    }
+
+    /// Writes one file per completed, recorded set using its final reps and
+    /// weight, and queues them for the phone.
+    private func flushMotionRecordings() {
+        defer { pendingMotion = [:] }
+        for set in sets where set.isDone {
+            guard let pending = pendingMotion[set.id] else { continue }
+            let recording = MotionRecording(
+                setID: set.id,
+                source: .watch,
+                placement: .leftWrist,
+                exerciseName: set.exerciseName,
+                setNumber: set.setNumber,
+                weightKg: set.weightKg,
+                plannedReps: set.plannedReps,
+                actualReps: set.reps,
+                startedAt: pending.startedAt,
+                sampleRateHz: motionRecorder.rateHz,
+                samples: pending.samples
+            )
+            do {
+                let url = try recording.write(to: Self.outboxDirectory)
+                WatchSyncService.shared.transferMotionRecording(
+                    at: url,
+                    setID: set.id,
+                    actualReps: set.reps
+                )
+            } catch {
+                errorMessage = "Couldn't save motion data: \(error.localizedDescription)"
+            }
+        }
     }
 
     // MARK: - Clock (date-anchored, same as the phone)

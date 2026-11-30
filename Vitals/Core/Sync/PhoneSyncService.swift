@@ -246,12 +246,30 @@ extension PhoneSyncService: WCSessionDelegate {
         didReceiveMessage message: [String: Any],
         replyHandler: @escaping ([String: Any]) -> Void
     ) {
+        // A watch set starting/stopping: drive the stack recorder if open.
+        if let data = message[SyncKeys.motionEvent] as? Data,
+           let event = SyncCoder.decode(SyncMotionEvent.self, from: data) {
+            Task { @MainActor in
+                let armed = StackRecorder.shared.handle(event)
+                replyHandler([SyncKeys.motionArmed: armed])
+            }
+            return
+        }
         guard message[SyncKeys.requestTemplates] != nil else {
             replyHandler([:])
             return
         }
         Task { @MainActor in
             replyHandler(self.templatesPayload() ?? [:])
+        }
+    }
+
+    /// Watch motion recordings (rep-counting data). The file must be moved
+    /// before this returns; the system deletes it afterwards.
+    nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        guard let imported = MotionRecordingStore.importFile(at: file.fileURL) else { return }
+        Task { @MainActor in
+            MotionRecordingStore.shared.didImportWatchRecording(at: imported)
         }
     }
 
