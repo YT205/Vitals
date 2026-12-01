@@ -142,19 +142,29 @@ struct TemplateEditorView: View {
                         }
                     }
                 } label: {
-                    Label(
-                        WorkoutSession.formatMinutesSeconds(Double(item.restSeconds)),
-                        systemImage: "timer"
-                    )
-                    .font(.caption2)
+                    // Tinted pill so it reads as tappable, unlike the titles.
+                    HStack(spacing: 3) {
+                        Image(systemName: "timer")
+                        Text(WorkoutSession.formatMinutesSeconds(Double(item.restSeconds)))
+                            .monospacedDigit()
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.accentColor.opacity(0.15), in: .capsule)
                 }
                 .accessibilityLabel("Rest between sets, \(item.restSeconds) seconds")
             }
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.tertiary)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
 
             ForEach(item.orderedSets) { planSet in
                 planSetRow(planSet, item: item)
+                    // Taller value boxes, same 44pt row: trade row padding for box.
+                    .listRowInsets(.vertical, 3)
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) {
                             deleteSet(planSet, from: item)
@@ -296,9 +306,9 @@ struct TemplateEditorView: View {
                 .font(.callout)
                 .foregroundStyle(isPlaceholder ? .tertiary : .primary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
-                .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 7))
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
     }
