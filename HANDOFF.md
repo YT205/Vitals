@@ -243,7 +243,7 @@ auto-completed at finish; empty rows are dropped.
 - No tests. Pure functions worth covering first: AppSettings conversions,
   NotificationService.reminderSlots, SetEntry.estimatedOneRepMaxKg,
   VitalBaseline.compute, RecoveryAIService.looksLikeExercise.
-- No app icon (empty 1024 slot, both platforms).
+- App icon: single 1024 PNG per platform, generated from VitalsIcon.PNG (outline removed, full-bleed).
 - Deleting a water entry doesn't delete its HealthKit sample (needs stored
   sample UUID).
 - Swift 6 language mode migration.
