@@ -97,6 +97,7 @@ targets:
       - path: Vitals/Features/Fitness/Models/Exercise.swift
       - path: Vitals/Core/Motion/MotionRecording.swift
       - path: Vitals/Core/Motion/MotionRecorder.swift
+      - path: Vitals/Core/Motion/RepCountingMode.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yashst.vitals.watchkitapp

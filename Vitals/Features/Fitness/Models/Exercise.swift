@@ -84,6 +84,14 @@ final class Exercise {
     /// `true` for exercises you created, so they can be edited or deleted.
     var isCustom: Bool = false
     var createdAt: Date = Date.now
+    /// `RepCountingMode` raw value; nil means off. Optional so existing
+    /// stores migrate without a schema version.
+    var repCountingModeRaw: String?
+
+    var repCountingMode: RepCountingMode {
+        get { repCountingModeRaw.flatMap(RepCountingMode.init(rawValue:)) ?? .off }
+        set { repCountingModeRaw = newValue == .off ? nil : newValue.rawValue }
+    }
 
     init(
         name: String,

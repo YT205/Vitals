@@ -61,6 +61,13 @@ final class PhoneSyncService: NSObject {
         )
         guard let templates = try? context.fetch(descriptor) else { return nil }
 
+        // Rep counting is set per exercise; look it up by name.
+        let exercises = (try? context.fetch(FetchDescriptor<Exercise>())) ?? []
+        let countingModes = Dictionary(
+            exercises.map { ($0.name.lowercased(), $0.repCountingModeRaw) },
+            uniquingKeysWith: { first, second in first ?? second }
+        )
+
         let payload = templates.map { template in
             SyncTemplate(
                 name: template.name,
@@ -76,7 +83,8 @@ final class PhoneSyncService: NSObject {
                                 reps: $0.reps,
                                 weightKg: $0.weightKg
                             )
-                        }
+                        },
+                        repCountingModeRaw: countingModes[item.exerciseName.lowercased()] ?? nil
                     )
                 }
             )

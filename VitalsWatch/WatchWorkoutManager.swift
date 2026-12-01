@@ -43,6 +43,8 @@ final class WatchWorkoutManager: NSObject {
         let restSeconds: Int
         /// The plan's rep target, kept even after `reps` is corrected.
         var plannedReps = 0
+        /// How this exercise's reps are counted (set in the phone editor).
+        var countingMode: RepCountingMode = .off
     }
 
     /// Every set of the session, in plan order.
@@ -204,7 +206,8 @@ final class WatchWorkoutManager: NSObject {
                         weightKg: planSet.weightKg,
                         reps: planSet.reps,
                         restSeconds: item.restSeconds,
-                        plannedReps: planSet.reps
+                        plannedReps: planSet.reps,
+                        countingMode: item.repCountingMode
                     )
                 )
             }

@@ -15,6 +15,9 @@ struct TemplateEditorView: View {
     /// When `true`, cancelling deletes the freshly inserted record.
     let isNew: Bool
 
+    /// The library, for per-exercise settings (rep counting) keyed by name.
+    @Query private var exercises: [Exercise]
+
     @State private var showingPicker = false
     @State private var showingReorder = false
     /// Weight or reps value being edited via the bottom number pad.
@@ -184,6 +187,7 @@ struct TemplateEditorView: View {
             HStack {
                 Text(item.exerciseName)
                 Spacer()
+                repCountingMenu(for: item)
                 // Sections can't drag-reorder, so ordering lives here instead.
                 Menu {
                     Button {
@@ -244,6 +248,67 @@ struct TemplateEditorView: View {
                     .font(.caption2)
             }
         }
+    }
+
+    // MARK: - Rep counting
+
+    private func libraryExercise(named name: String) -> Exercise? {
+        exercises.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    private func countingMode(for item: TemplateItem) -> RepCountingMode {
+        libraryExercise(named: item.exerciseName)?.repCountingMode ?? .off
+    }
+
+    /// Stored on the library exercise so it applies in every workout. An
+    /// exercise missing from the library gets added as a custom one.
+    private func setCountingMode(_ mode: RepCountingMode, for item: TemplateItem) {
+        if let exercise = libraryExercise(named: item.exerciseName) {
+            exercise.repCountingMode = mode
+        } else {
+            let exercise = Exercise(
+                name: item.exerciseName,
+                muscleGroup: item.muscleGroup,
+                isCustom: true
+            )
+            exercise.repCountingMode = mode
+            context.insert(exercise)
+        }
+    }
+
+    /// Header pill: how this exercise's reps get counted.
+    private func repCountingMenu(for item: TemplateItem) -> some View {
+        let mode = countingMode(for: item)
+        return Menu {
+            Picker(
+                "Count reps with",
+                selection: Binding(
+                    get: { countingMode(for: item) },
+                    set: { setCountingMode($0, for: item) }
+                )
+            ) {
+                ForEach(RepCountingMode.allCases) { option in
+                    Label(option.label, systemImage: option.systemImage)
+                        .tag(option)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: mode.systemImage)
+                Text(mode.shortLabel)
+            }
+            .font(.caption.weight(.semibold))
+            .textCase(nil)
+            .foregroundStyle(mode == .off ? Color.secondary : Color.accentColor)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(
+                (mode == .off ? Color.gray : Color.accentColor).opacity(0.15),
+                in: .capsule
+            )
+        }
+        .accessibilityLabel("Rep counting for \(item.exerciseName): \(mode.label)")
     }
 
     /// Swaps which variant lives in the template (and is therefore editable

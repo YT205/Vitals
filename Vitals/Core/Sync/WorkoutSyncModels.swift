@@ -41,6 +41,13 @@ struct SyncTemplateItem: Codable, Hashable {
     let muscleGroupRaw: String
     let restSeconds: Int
     let sets: [SyncPlanSet]
+    /// `RepCountingMode` raw value. Optional + raw string so older payloads
+    /// and future modes both decode.
+    var repCountingModeRaw: String? = nil
+
+    var repCountingMode: RepCountingMode {
+        repCountingModeRaw.flatMap(RepCountingMode.init(rawValue:)) ?? .off
+    }
 }
 
 struct SyncPlanSet: Codable, Hashable {

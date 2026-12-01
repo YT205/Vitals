@@ -125,7 +125,13 @@ phone through the per-file list in `project.yml`:
 2. **Counting engines + replay tests.** First test target: recordings with
    known rep counts → assert counted == actual. All tuning happens here.
    The simulator has no motion sensors.
-3. Training and calibration flows, profile storage, and sync.
+3. ✅ (partly) Per-exercise mode picker: a Manual / Wrist / Stack pill on each
+   exercise header in the workout editor, stored on `Exercise`, synced to the
+   watch (`SyncTemplateItem.repCountingModeRaw`) and shown under the exercise
+   name on the watch. **Stack calibration: skipped for now**. The stack
+   counter adapts per set, and calibration gets added only if replay tests
+   show a machine that needs it. Still to do: the wrist Train flow.
+   Original step: Training and calibration flows, profile storage, and sync.
 4. Live wrist counting in watch workouts, pre-fill, edit, and logging of
    the counted reps.
 5. Live stack counting (On Stack screen and watch messaging).

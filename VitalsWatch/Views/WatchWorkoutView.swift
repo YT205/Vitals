@@ -225,6 +225,12 @@ private struct CurrentSetPage: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
 
+                if current.countingMode != .off {
+                    Label(current.countingMode.shortLabel, systemImage: current.countingMode.systemImage)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(
                         current.weightKg > 0
