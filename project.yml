@@ -155,6 +155,18 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
+  VitalsTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: VitalsTests
+    dependencies:
+      - target: Vitals
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.yashst.vitals.tests
+
 # Explicit schemes so headless `xcodebuild -scheme ...` works right after
 # `xcodegen generate`, without Xcode having to auto-create them first.
 schemes:
@@ -164,6 +176,10 @@ schemes:
         Vitals: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - VitalsTests
     archive:
       config: Release
   VitalsWatch:
