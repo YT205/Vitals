@@ -21,6 +21,8 @@ struct ActiveWorkoutView: View {
     /// Shared, app-lived: the timer keeps running when this screen is popped
     /// and picks up exactly where it was on return.
     private var model: ActiveWorkoutViewModel { .shared }
+    /// Live rep counting with the phone on the weight stack.
+    private var counting: StackCountingService { .shared }
 
     @State private var showingFinishSheet = false
     /// Set by the sheet, executed in `onDismiss` -- never during dismissal.
@@ -75,7 +77,11 @@ struct ActiveWorkoutView: View {
                                 entry: entry,
                                 isTiming: model.isTiming(entry),
                                 elapsedText: model.dialValueText,
-                                onStart: { model.startSet(entry, in: session) },
+                                onStart: {
+                                    model.startSet(entry, in: session)
+                                    // Stack exercises: count reps on the phone.
+                                    counting.startIfStack(entry, context: context)
+                                },
                                 // Finishing the last set folds the exercise;
                                 // animate so it slides rather than snaps.
                                 onFinish: {
@@ -84,6 +90,7 @@ struct ActiveWorkoutView: View {
                                     }
                                 },
                                 onReset: {
+                                    if counting.active?.entry === entry { counting.cancel() }
                                     withAnimation(.snappy) {
                                         model.resetSet(entry)
                                     }
@@ -189,6 +196,15 @@ struct ActiveWorkoutView: View {
             FinishWorkoutSheet(session: session) { action in
                 pendingAction = action
             }
+        }
+        .fullScreenCover(
+            isPresented: Binding(
+                get: { counting.isCounting },
+                set: { if !$0 { counting.cancel() } }
+            ),
+            onDismiss: applyCountedReps
+        ) {
+            StackCountingView()
         }
         .sheet(item: $padTarget) { target in
             // .id forces fresh sheet state per target. Without it, SwiftUI
@@ -378,6 +394,18 @@ struct ActiveWorkoutView: View {
     /// One editable cell, wired so Next walks weight -> reps -> next set,
     /// crossing into the next exercise, and Copy Down fills the remaining
     /// sets of the same exercise.
+    /// After the stack counter closes: the count becomes the set's reps
+    /// (unless it counted nothing) and the set finishes into rest.
+    private func applyCountedReps() {
+        guard let result = counting.takeResult() else { return }
+        if result.count > 0 {
+            result.entry.reps = result.count
+        }
+        withAnimation(.snappy) {
+            model.finishSet(result.entry)
+        }
+    }
+
     private func makePadTarget(for entry: SetEntry, field: PadField) -> NumberPadTarget {
         NumberPadTarget(
             title: "\(entry.exerciseName) · Set \(entry.setNumber)",

@@ -309,6 +309,8 @@ private struct CurrentSetPage: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
+            // Double tap (thumb + index finger) starts the set.
+            .handGestureShortcut(.primaryAction)
         case .set:
             Button {
                 manager.endSet()
@@ -328,6 +330,7 @@ private struct CurrentSetPage: View {
                     Image(systemName: "play.fill")
                 }
                 .buttonStyle(.borderedProminent)
+                .handGestureShortcut(.primaryAction)
             }
         }
     }

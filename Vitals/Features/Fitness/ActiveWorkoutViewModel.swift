@@ -399,6 +399,8 @@ final class ActiveWorkoutViewModel {
                 context.delete(entry)
             }
         }
+        // Stack-counted sets: record the final (possibly corrected) reps.
+        StackCountingService.shared.confirmRecordings()
 
         if let template {
             // "Last done" always updates; the plan's numbers only move when
@@ -472,6 +474,7 @@ final class ActiveWorkoutViewModel {
     /// The delay lets the pop animation finish so nothing is observing the
     /// object when it dies.
     func discardAfterDismiss(session: WorkoutSession, context: ModelContext) {
+        StackCountingService.shared.forgetPending()
         goIdle()
         stopTicking()
         activeSetID = nil

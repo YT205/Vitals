@@ -138,6 +138,21 @@ phone through the per-file list in `project.yml`:
 6. Polish: auto-detect when a set ends, re-train, accuracy per exercise,
    battery check (sensors only run during sets).
 
+## Built so far (2026-11-30)
+
+- `StackRepCounter` (adaptive, see the file header) with `VitalsTests`
+  replay tests on synthetic stack motion. Needs re-tuning on real
+  recordings.
+- **Phone workout, Stack exercises:** pressing play on a set opens a
+  full-screen live count (`StackCountingView`). **Done** writes the count
+  into the set's reps (still editable) and starts rest. **Count Manually**
+  closes it. Each counted set is saved as a recording with `countedReps`,
+  and `actualReps` is filled in when the workout finishes.
+- **Watch:** double tap (`handGestureShortcut(.primaryAction)`) starts a
+  set, from idle or from rest.
+- Not yet: live counting during *watch* workouts (phone sends counts to the
+  watch), and the wrist counter.
+
 ## Step 1 — what's built
 
 - Watch: every set started with **Start Set** records left-wrist motion at

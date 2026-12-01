@@ -35,6 +35,8 @@ struct MotionRecording: Codable, Identifiable {
     let startedAt: Date
     let sampleRateHz: Double
     var samples: MotionSamples
+    /// What the rep counter said, when one ran live during the set.
+    var countedReps: Int? = nil
 }
 
 /// CMDeviceMotion, flattened to columns. Units: seconds since the first
@@ -72,6 +74,7 @@ struct MotionRecordingHeader: Codable {
     var plannedReps: Int
     var actualReps: Int?
     var startedAt: Date
+    var countedReps: Int?
 }
 
 extension MotionRecording {

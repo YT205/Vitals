@@ -1,5 +1,16 @@
 import CoreMotion
 import Foundation
+import simd
+
+/// One device-motion sample, handed to live consumers (rep counters).
+struct MotionFrame {
+    /// Seconds since the first sample.
+    let t: Double
+    /// g, device frame, gravity removed.
+    let userAcceleration: SIMD3<Double>
+    /// g, device frame.
+    let gravity: SIMD3<Double>
+}
 
 /// Buffers CMDeviceMotion samples between `start()` and `stop()`.
 ///
@@ -23,6 +34,14 @@ final class MotionRecorder: @unchecked Sendable {
     private var recording = false
 
     private(set) var rateHz: Double = defaultRateHz
+
+    /// Called on the motion queue for every sample while recording. Set it
+    /// before `start()`.
+    var onFrame: ((MotionFrame) -> Void)? {
+        get { lock.lock(); defer { lock.unlock() }; return frameHandler }
+        set { lock.lock(); frameHandler = newValue; lock.unlock() }
+    }
+    private var frameHandler: ((MotionFrame) -> Void)?
 
     var isAvailable: Bool { manager.isDeviceMotionAvailable }
 
@@ -72,10 +91,19 @@ final class MotionRecorder: @unchecked Sendable {
     }
 
     private func append(_ motion: CMDeviceMotion) {
-        lock.lock(); defer { lock.unlock() }
-        guard recording else { return }
+        lock.lock()
+        guard recording else { lock.unlock(); return }
         let first = firstTimestamp ?? motion.timestamp
         firstTimestamp = first
+        let handler = frameHandler
+        defer {
+            lock.unlock()
+            handler?(MotionFrame(
+                t: motion.timestamp - first,
+                userAcceleration: SIMD3(motion.userAcceleration.x, motion.userAcceleration.y, motion.userAcceleration.z),
+                gravity: SIMD3(motion.gravity.x, motion.gravity.y, motion.gravity.z)
+            ))
+        }
 
         buffer.t.append(Float(motion.timestamp - first))
         buffer.ax.append(Float(motion.userAcceleration.x))
