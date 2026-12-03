@@ -246,6 +246,23 @@ private struct CurrentSetPage: View {
                         .font(.title3.weight(.medium))
                 }
 
+                // Coach: today's goal (heavier weight on a bump day).
+                if let goal = current.goalReps {
+                    Group {
+                        if let goalWeight = current.goalWeightKg {
+                            Label(
+                                "Go up · \(settings.displayWeight(fromKilograms: goalWeight).formatted(.number.precision(.fractionLength(0...1)))) × \(goal)+",
+                                systemImage: "arrow.up.circle.fill"
+                            )
+                            .foregroundStyle(.orange)
+                        } else {
+                            Label("Goal \(goal)", systemImage: "target")
+                                .foregroundStyle(.tint)
+                        }
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                }
+
                 // The dial lives here too: set time, rest countdown, overtime.
                 ZStack {
                     ProgressRing(

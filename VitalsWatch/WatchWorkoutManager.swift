@@ -45,6 +45,10 @@ final class WatchWorkoutManager: NSObject {
         var plannedReps = 0
         /// How this exercise's reps are counted (set in the phone editor).
         var countingMode: RepCountingMode = .off
+        /// Coach goal for this set (nil without a rep range).
+        var goalReps: Int? = nil
+        /// Coach weight on a bump day (top of range reached last time).
+        var goalWeightKg: Double? = nil
     }
 
     /// Every set of the session, in plan order.
@@ -196,7 +200,18 @@ final class WatchWorkoutManager: NSObject {
         // Flatten the plan into the session's set list, in order.
         var flattened: [PerformedSet] = []
         for (order, item) in template.items.enumerated() {
+            // Coach targets from the synced plan (= last time's numbers).
+            let advice = RepRange(low: item.repRangeLow, high: item.repRangeHigh).map { range in
+                ProgressionCoach.advise(
+                    last: item.sets.map {
+                        .init(setNumber: $0.setNumber, weightKg: $0.weightKg, reps: $0.reps)
+                    },
+                    range: range,
+                    stepKg: item.weightStepKg ?? 0
+                )
+            }
             for planSet in item.sets.sorted(by: { $0.setNumber < $1.setNumber }) {
+                let target = advice?.target(forSet: planSet.setNumber)
                 flattened.append(
                     PerformedSet(
                         exerciseName: item.exerciseName,
@@ -207,7 +222,9 @@ final class WatchWorkoutManager: NSObject {
                         reps: planSet.reps,
                         restSeconds: item.restSeconds,
                         plannedReps: planSet.reps,
-                        countingMode: item.repCountingMode
+                        countingMode: item.repCountingMode,
+                        goalReps: target?.reps,
+                        goalWeightKg: advice?.bump == true ? target?.weightKg : nil
                     )
                 )
             }

@@ -14,6 +14,8 @@ struct FinishWorkoutSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let session: WorkoutSession
+    /// Coach recap ("Beat last time on 7 of 9 sets…"), nil without ranges.
+    var coachSummary: String? = nil
     let onAction: (FinishAction) -> Void
 
     @State private var logEffort = true
@@ -46,6 +48,15 @@ struct FinishWorkoutSheet: View {
                             caption: "Volume"
                         )
                         StatBlock(value: "\(session.sets.count)", caption: "Sets")
+                    }
+                }
+
+                if let coachSummary {
+                    Section {
+                        Label(coachSummary, systemImage: "chart.line.uptrend.xyaxis")
+                            .font(.subheadline)
+                    } header: {
+                        Text("Coach")
                     }
                 }
 

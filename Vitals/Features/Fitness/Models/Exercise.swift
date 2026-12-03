@@ -88,6 +88,10 @@ final class Exercise {
     /// stores migrate without a schema version.
     var repCountingModeRaw: String?
 
+    /// Coach weight step for this exercise, kg. Nil = the default for the
+    /// user's units (5 lb / 2.5 kg).
+    var weightStepKg: Double?
+
     var repCountingMode: RepCountingMode {
         get { repCountingModeRaw.flatMap(RepCountingMode.init(rawValue:)) ?? .off }
         set { repCountingModeRaw = newValue == .off ? nil : newValue.rawValue }

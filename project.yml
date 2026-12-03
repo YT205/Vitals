@@ -98,6 +98,7 @@ targets:
       - path: Vitals/Core/Motion/MotionRecording.swift
       - path: Vitals/Core/Motion/MotionRecorder.swift
       - path: Vitals/Core/Motion/RepCountingMode.swift
+      - path: Vitals/Core/Coaching/ProgressionCoach.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yashst.vitals.watchkitapp

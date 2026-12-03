@@ -15,7 +15,17 @@ import UIKit
 final class StackCountingService {
     static let shared = StackCountingService()
 
+    /// What the coach wants from this set, shown under the count.
+    struct CoachGoal {
+        let goalReps: Int
+        let lastReps: Int
+        let topOfRange: Int
+        /// Heavier day: first session at the new weight.
+        let bump: Bool
+    }
+
     struct Active {
+        let coach: CoachGoal?
         let entry: SetEntry
         let exerciseName: String
         let setNumber: Int
@@ -57,7 +67,7 @@ final class StackCountingService {
     /// Starts counting if this set's exercise is set to Stack. Returns
     /// whether counting started (false on the simulator: no motion sensors).
     @discardableResult
-    func startIfStack(_ entry: SetEntry, context: ModelContext) -> Bool {
+    func startIfStack(_ entry: SetEntry, context: ModelContext, coach: CoachGoal? = nil) -> Bool {
         if active != nil { cancel() }
         guard Self.mode(for: entry, context: context) == .stack, recorder.isAvailable else {
             return false
@@ -72,6 +82,7 @@ final class StackCountingService {
         guard recorder.start() else { return false }
 
         active = Active(
+            coach: coach,
             entry: entry,
             exerciseName: entry.exerciseName,
             setNumber: entry.setNumber,

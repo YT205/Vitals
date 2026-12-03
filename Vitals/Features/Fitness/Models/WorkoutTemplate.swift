@@ -51,6 +51,18 @@ final class TemplateItem {
     /// when a session starts, so the rest clock is per-exercise.
     var restSeconds: Int = 90
     var order: Int = 0
+    /// Coach rep range for this exercise in this workout (e.g. 8–12). Nil
+    /// means no coaching. Optional so existing stores migrate.
+    var repRangeLow: Int?
+    var repRangeHigh: Int?
+
+    var repRange: RepRange? {
+        get { RepRange(low: repRangeLow, high: repRangeHigh) }
+        set {
+            repRangeLow = newValue?.low
+            repRangeHigh = newValue?.high
+        }
+    }
 
     var template: WorkoutTemplate?
 

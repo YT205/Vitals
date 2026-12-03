@@ -44,6 +44,10 @@ struct SyncTemplateItem: Codable, Hashable {
     /// `RepCountingMode` raw value. Optional + raw string so older payloads
     /// and future modes both decode.
     var repCountingModeRaw: String? = nil
+    /// Coach rep range and weight step (kg). Optional for back-compat.
+    var repRangeLow: Int? = nil
+    var repRangeHigh: Int? = nil
+    var weightStepKg: Double? = nil
 
     var repCountingMode: RepCountingMode {
         repCountingModeRaw.flatMap(RepCountingMode.init(rawValue:)) ?? .off

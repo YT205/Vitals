@@ -195,6 +195,24 @@ final class AppSettings {
         value * weightUnit.toKilograms
     }
 
+    /// Coach default weight step: 5 lb or 2.5 kg.
+    var defaultWeightStepKg: Double {
+        kilograms(fromDisplayWeight: weightUnit == .pounds ? 5 : 2.5)
+    }
+
+    /// Step choices offered per exercise, in kg, for the current units.
+    var weightStepChoicesKg: [Double] {
+        let display: [Double] = weightUnit == .pounds ? [1, 2.5, 5, 10] : [0.5, 1, 1.25, 2.5, 5]
+        return display.map { kilograms(fromDisplayWeight: $0) }
+    }
+
+    /// Rounds a kg value to 0.1 of the display unit, so coach targets read
+    /// 55 lb rather than 54.98.
+    func roundedForDisplay(kilograms: Double) -> Double {
+        let display = (displayWeight(fromKilograms: kilograms) * 10).rounded() / 10
+        return self.kilograms(fromDisplayWeight: display)
+    }
+
     func formattedWeight(fromKilograms kilograms: Double) -> String {
         let value = displayWeight(fromKilograms: kilograms)
         let digits = value.rounded() == value ? 0 : 1

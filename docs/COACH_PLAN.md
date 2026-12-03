@@ -1,6 +1,12 @@
 # Coach (progressive overload) — Plan
 
-Status: planning.
+Status: built 2026-12-03 (steps 1–5). Untested on device.
+
+Where it lives: `Core/Coaching/ProgressionCoach.swift` (the rule, shared with
+the watch), `CoachSupport.swift` (plan glue), the editor's REPS pill and the
+⋯ › Weight Step menu, `ActiveWorkoutView` (coach line, Apply, goals, toast,
+finish summary), `StackCountingView` (goal and colours), and the watch's
+current-set card. Tests: `VitalsTests/ProgressionCoachTests.swift`.
 
 ## Idea
 

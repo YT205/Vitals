@@ -67,6 +67,7 @@ final class PhoneSyncService: NSObject {
             exercises.map { ($0.name.lowercased(), $0.repCountingModeRaw) },
             uniquingKeysWith: { first, second in first ?? second }
         )
+        let coachSettings = settings ?? AppSettings()
 
         let payload = templates.map { template in
             SyncTemplate(
@@ -84,7 +85,14 @@ final class PhoneSyncService: NSObject {
                                 weightKg: $0.weightKg
                             )
                         },
-                        repCountingModeRaw: countingModes[item.exerciseName.lowercased()] ?? nil
+                        repCountingModeRaw: countingModes[item.exerciseName.lowercased()] ?? nil,
+                        repRangeLow: item.repRangeLow,
+                        repRangeHigh: item.repRangeHigh,
+                        weightStepKg: CoachSupport.weightStepKg(
+                            for: item.exerciseName,
+                            in: exercises,
+                            settings: coachSettings
+                        )
                     )
                 }
             )

@@ -31,6 +31,10 @@ struct ActiveWorkoutView: View {
     @State private var manuallyExpanded: Set<String> = []
     /// Weight or reps value being edited via the bottom number pad.
     @State private var padTarget: NumberPadTarget?
+    /// Coach feedback after a set ("Beat last time"), auto-hides.
+    @State private var coachToast: CoachToast?
+    /// For per-exercise coach weight steps.
+    @Query private var exercises: [Exercise]
 
     /// Sets grouped by exercise, in the order the exercises were added.
     private var groups: [ExerciseGroup] {
@@ -83,7 +87,11 @@ struct ActiveWorkoutView: View {
                                 onStart: {
                                     model.startSet(entry, in: session)
                                     // Stack exercises: count reps on the phone.
-                                    counting.startIfStack(entry, context: context)
+                                    counting.startIfStack(
+                                        entry,
+                                        context: context,
+                                        coach: counterGoal(for: entry, in: group)
+                                    )
                                 },
                                 // Finishing the last set folds the exercise;
                                 // animate so it slides rather than snaps.
@@ -91,6 +99,7 @@ struct ActiveWorkoutView: View {
                                     withAnimation(.snappy) {
                                         model.finishSet(entry)
                                     }
+                                    showCoachFeedback(for: entry)
                                 },
                                 onReset: {
                                     if counting.active?.entry === entry { counting.cancel() }
@@ -103,7 +112,9 @@ struct ActiveWorkoutView: View {
                                 },
                                 onEditReps: {
                                     padTarget = makePadTarget(for: entry, field: .reps)
-                                }
+                                },
+                                goalReps: goal(for: entry, in: group)?.reps,
+                                goalWeightText: goalWeightText(for: entry, in: group)
                             )
                             .swipeActions(edge: .trailing) {
                                 // Swipe away sets you skipped -- anything left
@@ -127,41 +138,46 @@ struct ActiveWorkoutView: View {
                             }
                         }
                     } header: {
-                        HStack {
-                            Text(group.name)
-                            Spacer()
-                            if group.isComplete {
-                                Button {
-                                    withAnimation(.snappy) {
-                                        _ = manuallyExpanded.remove(group.name)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(group.name)
+                                Spacer()
+                                if group.isComplete {
+                                    Button {
+                                        withAnimation(.snappy) {
+                                            _ = manuallyExpanded.remove(group.name)
+                                        }
+                                    } label: {
+                                        Label("Collapse", systemImage: "chevron.up")
+                                            .font(.caption2)
                                     }
-                                } label: {
-                                    Label("Collapse", systemImage: "chevron.up")
-                                        .font(.caption2)
-                                }
-                            } else if let alternate = model.alternateName(
-                                forGroup: group.name,
-                                template: template
-                            ) {
-                                // Swap to the paired exercise: undone sets
-                                // become the other variant's plan.
-                                Button {
-                                    withAnimation(.snappy) {
-                                        model.swapExercise(
-                                            groupName: group.name,
-                                            in: session,
-                                            template: template,
-                                            context: context
-                                        )
+                                } else if let alternate = model.alternateName(
+                                    forGroup: group.name,
+                                    template: template
+                                ) {
+                                    // Swap to the paired exercise: undone sets
+                                    // become the other variant's plan.
+                                    Button {
+                                        withAnimation(.snappy) {
+                                            model.swapExercise(
+                                                groupName: group.name,
+                                                in: session,
+                                                template: template,
+                                                context: context
+                                            )
+                                        }
+                                    } label: {
+                                        Label(alternate, systemImage: "arrow.left.arrow.right")
+                                            .font(.caption2)
+                                            .lineLimit(1)
                                     }
-                                } label: {
-                                    Label(alternate, systemImage: "arrow.left.arrow.right")
-                                        .font(.caption2)
-                                        .lineLimit(1)
+                                } else {
+                                    Text(group.muscleGroup.label)
+                                        .foregroundStyle(.tertiary)
                                 }
-                            } else {
-                                Text(group.muscleGroup.label)
-                                    .foregroundStyle(.tertiary)
+                            }
+                            if !group.isComplete, let advice = advice(for: group) {
+                                coachLine(advice, group: group)
                             }
                         }
                     }
@@ -196,8 +212,16 @@ struct ActiveWorkoutView: View {
             }
         }
         .sheet(isPresented: $showingFinishSheet, onDismiss: handlePendingAction) {
-            FinishWorkoutSheet(session: session) { action in
+            FinishWorkoutSheet(session: session, coachSummary: coachSummary) { action in
                 pendingAction = action
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let toast = coachToast {
+                CoachToastView(toast: toast)
+                    .padding(.bottom, 12)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .id(toast.id)
             }
         }
         .fullScreenCover(
@@ -390,6 +414,150 @@ struct ActiveWorkoutView: View {
     /// One editable cell, wired so Next walks weight -> reps -> next set,
     /// crossing into the next exercise, and Copy Down fills the remaining
     /// sets of the same exercise.
+    // MARK: - Coach
+
+    /// The plan item behind an exercise group (primary or its alternate).
+    private func planItem(named name: String) -> TemplateItem? {
+        for item in template?.items ?? [] {
+            if item.exerciseName == name { return item }
+            if let alternate = item.alternate, alternate.exerciseName == name { return alternate }
+        }
+        return nil
+    }
+
+    private func stepKg(for name: String) -> Double {
+        CoachSupport.weightStepKg(for: name, in: exercises, settings: settings)
+    }
+
+    /// Today's coach advice, from the plan (= last time's numbers).
+    private func advice(for group: ExerciseGroup) -> ProgressionCoach.Advice? {
+        guard let item = planItem(named: group.name) else { return nil }
+        return CoachSupport.advice(for: item, stepKg: stepKg(for: group.name), settings: settings)
+    }
+
+    private func goal(for entry: SetEntry, in group: ExerciseGroup) -> ProgressionCoach.SetTarget? {
+        guard !entry.isWarmup else { return nil }
+        return advice(for: group)?.target(forSet: entry.setNumber)
+    }
+
+    private func counterGoal(for entry: SetEntry, in group: ExerciseGroup) -> StackCountingService.CoachGoal? {
+        guard let advice = advice(for: group), let target = goal(for: entry, in: group) else { return nil }
+        return .init(goalReps: target.reps, lastReps: target.lastReps, topOfRange: advice.range.high, bump: advice.bump)
+    }
+
+    /// Only on a bump day, and only while the box still shows the old weight.
+    private func goalWeightText(for entry: SetEntry, in group: ExerciseGroup) -> String? {
+        guard let advice = advice(for: group), advice.bump,
+              let target = goal(for: entry, in: group),
+              abs(entry.weightKg - target.weightKg) > 0.01 else { return nil }
+        return settings.displayWeight(fromKilograms: target.weightKg)
+            .formatted(.number.precision(.fractionLength(0...1)))
+    }
+
+    /// "🎯 8–12 · one more rep each set" or "↑ go up 5 lb today", with Apply.
+    private func coachLine(_ advice: ProgressionCoach.Advice, group: ExerciseGroup) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: advice.bump ? "arrow.up.circle.fill" : "target")
+                .foregroundStyle(advice.bump ? Color.orange : Color.accentColor)
+            Text(
+                advice.bump
+                    ? "Top of range last time · go up \(settings.formattedWeight(fromKilograms: stepKg(for: group.name))) today"
+                    : "\(advice.range.label) reps · one more rep each set"
+            )
+            .lineLimit(2)
+            Spacer(minLength: 4)
+            Button("Apply") {
+                withAnimation(.snappy) { applyGoals(advice, to: group) }
+            }
+            .font(.caption.weight(.semibold))
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+        }
+        .font(.caption)
+        .textCase(nil)
+        .foregroundStyle(.secondary)
+    }
+
+    /// Fills the remaining working sets with today's targets.
+    private func applyGoals(_ advice: ProgressionCoach.Advice, to group: ExerciseGroup) {
+        for entry in group.sets where !entry.isDone && !entry.isWarmup {
+            guard let target = advice.target(forSet: entry.setNumber) else { continue }
+            if target.weightKg > 0 { entry.weightKg = target.weightKg }
+            entry.reps = target.reps
+        }
+        Haptics.light()
+    }
+
+    private func showCoachFeedback(for entry: SetEntry) {
+        guard let group = groups.first(where: { $0.name == entry.exerciseName }),
+              let advice = advice(for: group),
+              let target = goal(for: entry, in: group) else { return }
+        let outcome = ProgressionCoach.outcome(
+            reps: entry.reps,
+            weightKg: entry.weightKg,
+            target: target,
+            range: advice.range
+        )
+        let toast: CoachToast
+        switch outcome {
+        case .topOfRange:
+            toast = CoachToast(
+                icon: "arrow.up.circle.fill",
+                text: "Top of range! \(entry.exerciseName) goes up next time",
+                tint: .orange
+            )
+            Haptics.routineComplete()
+        case .beatLast:
+            toast = CoachToast(
+                icon: "checkmark.seal.fill",
+                text: "Beat last time · \(entry.reps) reps (last \(target.lastReps))",
+                tint: .green
+            )
+            Haptics.stageComplete()
+        case .matched, .short:
+            return
+        }
+        withAnimation(.snappy) { coachToast = toast }
+        let id = toast.id
+        Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            if coachToast?.id == id {
+                withAnimation(.snappy) { coachToast = nil }
+            }
+        }
+    }
+
+    /// Finish sheet recap across exercises with a rep range.
+    private var coachSummary: String? {
+        var coached = 0
+        var beat = 0
+        var goingUp: [String] = []
+        for group in groups {
+            guard let advice = advice(for: group) else { continue }
+            var topped = false
+            for entry in group.sets where entry.isDone && !entry.isWarmup {
+                guard let target = advice.target(forSet: entry.setNumber) else { continue }
+                coached += 1
+                switch ProgressionCoach.outcome(reps: entry.reps, weightKg: entry.weightKg, target: target, range: advice.range) {
+                case .topOfRange:
+                    beat += 1
+                    topped = true
+                case .beatLast:
+                    beat += 1
+                case .matched, .short:
+                    break
+                }
+            }
+            if topped { goingUp.append(group.name) }
+        }
+        guard coached > 0 else { return nil }
+        var text = "Beat last time on \(beat) of \(coached) sets."
+        if !goingUp.isEmpty {
+            text += " Going up next time: " + goingUp.joined(separator: ", ") + "."
+        }
+        return text
+    }
+
     /// After the stack counter closes: Done makes the count the set's reps
     /// (unless it counted nothing) and finishes into rest; Cancel Set puts
     /// the set back to not started.
@@ -398,6 +566,7 @@ struct ActiveWorkoutView: View {
         case .finish(let entry, let count):
             if count > 0 { entry.reps = count }
             withAnimation(.snappy) { model.finishSet(entry) }
+            showCoachFeedback(for: entry)
         case .cancelSet(let entry):
             withAnimation(.snappy) { model.cancelSet(entry) }
         case nil:
@@ -472,5 +641,28 @@ private struct ExerciseGroup: Identifiable {
             parts.append("top \(settings.formattedWeight(fromKilograms: top))")
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// Brief coach message after a set.
+private struct CoachToast: Identifiable, Equatable {
+    let id = UUID()
+    let icon: String
+    let text: String
+    let tint: Color
+}
+
+private struct CoachToastView: View {
+    let toast: CoachToast
+
+    var body: some View {
+        Label(toast.text, systemImage: toast.icon)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(toast.tint.gradient, in: .capsule)
+            .shadow(radius: 8, y: 3)
+            .padding(.horizontal)
     }
 }

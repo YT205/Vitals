@@ -20,7 +20,7 @@ whole document before making changes.
     -destination 'platform=iOS Simulator,name=iPhone 18 Pro Max' \
     -configuration Debug CODE_SIGNING_ALLOWED=NO build
   xcodebuild -project Vitals.xcodeproj -scheme VitalsWatch \
-    -destination 'platform=watchOS Simulator,name=Apple Watch Series 12 (46mm)' \
+    -destination 'platform=watchOS Simulator,name=Apple Watch Ultra 4 (49mm)' \
     -configuration Debug CODE_SIGNING_ALLOWED=NO build
   ```
   Pipe output to a log file and grep for `error:` — full logs overflow context.
@@ -169,6 +169,15 @@ Documents/MotionRecordings (visible in Files). Live `SyncMotionEvent`
 messages start and stop the phone's Stack Recorder. UI: Settings › Rep
 Counting Lab.
 
+## Coach (`Core/Coaching/`, `docs/COACH_PLAN.md`)
+
+`TemplateItem.repRangeLow/High` (per workout) and `Exercise.weightStepKg`
+(per exercise). `ProgressionCoach.advise` derives today's targets from the
+plan, which write-back keeps equal to last time's numbers: if any set hit
+the top, every set goes up a step and reps reset to the bottom; otherwise
++1 rep per set within the range. Boxes still prefill last time's numbers,
+and goals show as captions with an Apply button. No change to write-back.
+
 ## AI recovery (`Features/Recovery/AI/`)
 
 On-device FoundationModels (`LanguageModelSession`, `@Generable` structs
@@ -272,7 +281,7 @@ xcodebuild -project Vitals.xcodeproj -scheme Vitals \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro Max' \
   CODE_SIGNING_ALLOWED=NO build > /tmp/ios.log 2>&1; grep -c "error:" /tmp/ios.log
 xcodebuild -project Vitals.xcodeproj -scheme VitalsWatch \
-  -destination 'platform=watchOS Simulator,name=Apple Watch Series 12 (46mm)' \
+  -destination 'platform=watchOS Simulator,name=Apple Watch Ultra 4 (49mm)' \
   CODE_SIGNING_ALLOWED=NO build > /tmp/watch.log 2>&1; grep -c "error:" /tmp/watch.log
 ```
 Warnings hide in incremental builds; use a fresh `-derivedDataPath` to

@@ -24,6 +24,8 @@ struct TemplateEditorView: View {
     @State private var padTarget: NumberPadTarget?
     /// The exercise an alternative is being picked for.
     @State private var pickingAlternateFor: TemplateItem?
+    /// The exercise whose custom rep range is being edited.
+    @State private var customRangeFor: TemplateItem?
 
     private var canSave: Bool {
         !template.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -98,6 +100,9 @@ struct TemplateEditorView: View {
                     addExercises(exercises)
                 }
             }
+            .sheet(item: $customRangeFor) { item in
+                CustomRepRangeSheet(item: item)
+            }
             .sheet(item: $pickingAlternateFor) { item in
                 // Multi-select picker reused; the first pick becomes the
                 // alternative for this exercise.
@@ -135,7 +140,7 @@ struct TemplateEditorView: View {
                     .frame(maxWidth: .infinity)
                 Text("")
                     .font(.caption)
-                Text("REPS")
+                repRangeMenu(for: item)
                     .frame(maxWidth: .infinity)
 
                 Menu {
@@ -230,6 +235,25 @@ struct TemplateEditorView: View {
 
                     Divider()
 
+                    // Coach: how much the weight goes up at the top of the range.
+                    Menu {
+                        Picker("Weight Step", selection: Binding(
+                            get: { weightStepKg(for: item) },
+                            set: { setWeightStep($0, for: item) }
+                        )) {
+                            ForEach(settings.weightStepChoicesKg, id: \.self) { kg in
+                                Text(settings.formattedWeight(fromKilograms: kg)).tag(kg)
+                            }
+                        }
+                    } label: {
+                        Label(
+                            "Weight Step: \(settings.formattedWeight(fromKilograms: weightStepKg(for: item)))",
+                            systemImage: "scalemass"
+                        )
+                    }
+
+                    Divider()
+
                     Button(role: .destructive) {
                         deleteItem(item)
                     } label: {
@@ -260,20 +284,68 @@ struct TemplateEditorView: View {
         libraryExercise(named: item.exerciseName)?.repCountingMode ?? .off
     }
 
-    /// Stored on the library exercise so it applies in every workout. An
-    /// exercise missing from the library gets added as a custom one.
-    private func setCountingMode(_ mode: RepCountingMode, for item: TemplateItem) {
+    /// The library exercise for an item, added as a custom one if missing,
+    /// so per-exercise settings apply in every workout.
+    private func libraryExerciseCreating(for item: TemplateItem) -> Exercise {
         if let exercise = libraryExercise(named: item.exerciseName) {
-            exercise.repCountingMode = mode
-        } else {
-            let exercise = Exercise(
-                name: item.exerciseName,
-                muscleGroup: item.muscleGroup,
-                isCustom: true
-            )
-            exercise.repCountingMode = mode
-            context.insert(exercise)
+            return exercise
         }
+        let exercise = Exercise(name: item.exerciseName, muscleGroup: item.muscleGroup, isCustom: true)
+        context.insert(exercise)
+        return exercise
+    }
+
+    private func setCountingMode(_ mode: RepCountingMode, for item: TemplateItem) {
+        libraryExerciseCreating(for: item).repCountingMode = mode
+    }
+
+    // MARK: - Coach
+
+    private func weightStepKg(for item: TemplateItem) -> Double {
+        CoachSupport.weightStepKg(for: item.exerciseName, in: exercises, settings: settings)
+    }
+
+    private func setWeightStep(_ kg: Double, for item: TemplateItem) {
+        libraryExerciseCreating(for: item).weightStepKg = kg
+    }
+
+    /// The REPS column title doubles as the coach rep-range picker.
+    private func repRangeMenu(for item: TemplateItem) -> some View {
+        let range = item.repRange
+        return Menu {
+            Section("Coach rep range") {
+                ForEach(RepRange.presets, id: \.0) { low, high in
+                    Button {
+                        item.repRange = RepRange(low: low, high: high)
+                    } label: {
+                        if range?.low == low && range?.high == high {
+                            Label("\(low)–\(high)", systemImage: "checkmark")
+                        } else {
+                            Text("\(low)–\(high)")
+                        }
+                    }
+                }
+                Button("Custom…") { customRangeFor = item }
+            }
+            if range != nil {
+                Button("Off", role: .destructive) { item.repRange = nil }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(range.map { "REPS \($0.label)" } ?? "REPS")
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.semibold))
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(range == nil ? Color.secondary : Color.accentColor)
+            .padding(.horizontal, range == nil ? 0 : 8)
+            .padding(.vertical, 4)
+            .background(
+                range == nil ? Color.clear : Color.accentColor.opacity(0.15),
+                in: .capsule
+            )
+        }
+        .accessibilityLabel(range.map { "Rep range \($0.label), change" } ?? "Set a coach rep range")
     }
 
     /// Header pill: how this exercise's reps get counted.
@@ -485,6 +557,7 @@ struct TemplateEditorView: View {
             muscleGroup: exercise.muscleGroup,
             restSeconds: item.restSeconds
         )
+        alternate.repRange = item.repRange
         context.insert(alternate)
 
         for planSet in item.orderedSets {
@@ -594,3 +667,41 @@ private struct ReorderExercisesSheet: View {
 }
 
 
+
+/// Pick any rep range for the coach.
+private struct CustomRepRangeSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let item: TemplateItem
+
+    @State private var low = 8
+    @State private var high = 12
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Stepper("From \(low) reps", value: $low, in: 1...50)
+                Stepper("To \(high) reps", value: $high, in: 1...50)
+            }
+            .navigationTitle("Rep Range")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        item.repRange = RepRange(low: min(low, high), high: max(low, high))
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear {
+                if let range = item.repRange {
+                    low = range.low
+                    high = range.high
+                }
+            }
+        }
+        .presentationDetents([.height(220)])
+    }
+}

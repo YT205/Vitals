@@ -21,6 +21,10 @@ struct SetRowView: View {
     /// Opens the number pad for this row's weight / reps.
     let onEditWeight: () -> Void
     let onEditReps: () -> Void
+    /// Coach goal shown under the reps value ("goal 9"), nil when off.
+    var goalReps: Int? = nil
+    /// Coach goal weight shown under the weight on a bump day ("→ 55").
+    var goalWeightText: String? = nil
 
     var body: some View {
         HStack(spacing: 10) {
@@ -31,6 +35,7 @@ struct SetRowView: View {
                 settings.displayWeight(fromKilograms: entry.weightKg)
                     .formatted(.number.precision(.fractionLength(0...1))),
                 isPlaceholder: entry.weightKg <= 0,
+                caption: entry.isWarmup ? nil : goalWeightText.map { "→ \($0)" },
                 action: onEditWeight
             )
             .accessibilityLabel("Weight, \(settings.formattedWeight(fromKilograms: entry.weightKg))")
@@ -42,6 +47,7 @@ struct SetRowView: View {
             valueBox(
                 "\(entry.reps)",
                 isPlaceholder: entry.reps <= 0,
+                caption: entry.isWarmup ? nil : goalReps.map { "goal \($0)" },
                 action: onEditReps
             )
             .accessibilityLabel("Reps, \(entry.reps)")
@@ -57,12 +63,20 @@ struct SetRowView: View {
     private func valueBox(
         _ text: String,
         isPlaceholder: Bool,
+        caption: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Text(isPlaceholder ? "--" : text)
-                .font(.callout)
-                .foregroundStyle(isPlaceholder ? .tertiary : .primary)
+            VStack(spacing: 0) {
+                Text(isPlaceholder ? "--" : text)
+                    .font(.callout)
+                    .foregroundStyle(isPlaceholder ? .tertiary : .primary)
+                if let caption {
+                    Text(caption)
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, minHeight: 38)
                 // A slightly lighter grey than the row, so the tappable area
