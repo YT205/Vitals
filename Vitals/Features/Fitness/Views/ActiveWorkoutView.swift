@@ -75,10 +75,15 @@ struct ActiveWorkoutView: View {
                 if isCollapsed(group) {
                     Section {
                         collapsedRow(group)
+                            .frame(minHeight: 44)
                     }
                 } else {
                     Section {
+                        if let warmup = warmupText(for: group) {
+                            warmupRow(warmup)
+                        }
                         SetHeaderRow()
+                            .listRowInsets(.vertical, 2)
                         ForEach(group.sets) { entry in
                             SetRowView(
                                 entry: entry,
@@ -193,6 +198,8 @@ struct ActiveWorkoutView: View {
             }
         }
         .listStyle(.insetGrouped)
+        // Column titles and the warm-up line can be shorter than 44pt.
+        .environment(\.defaultMinListRowHeight, 24)
         .navigationTitle(session.title)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(model.isSaving)
@@ -414,6 +421,43 @@ struct ActiveWorkoutView: View {
     /// One editable cell, wired so Next walks weight -> reps -> next set,
     /// crossing into the next exercise, and Copy Down fills the remaining
     /// sets of the same exercise.
+    // MARK: - Warm-up
+
+    /// "Warm-up · 25 × 5–8 · 40 × 3–5": 50% and 75% of set 1's weight,
+    /// rounded to the exercise's weight step. Shown until set 1 is done, and
+    /// not when the exercise already has warm-up sets of its own.
+    private func warmupText(for group: ExerciseGroup) -> String? {
+        let working = group.sets.filter { !$0.isWarmup }.sorted { $0.setNumber < $1.setNumber }
+        guard !group.sets.contains(where: \.isWarmup),
+              let first = working.first, !first.isDone, first.weightKg > 0 else { return nil }
+
+        let stepDisplay = max(settings.displayWeight(fromKilograms: stepKg(for: group.name)), 0.5)
+        let firstDisplay = settings.displayWeight(fromKilograms: first.weightKg)
+        func rounded(_ fraction: Double) -> Double {
+            ((firstDisplay * fraction) / stepDisplay).rounded() * stepDisplay
+        }
+        let light = rounded(0.5)
+        let medium = rounded(0.75)
+        // Too light to bother (e.g. 10 lb dumbbells).
+        guard medium > 0, medium < firstDisplay else { return nil }
+
+        func text(_ value: Double) -> String {
+            value.formatted(.number.precision(.fractionLength(0...1)))
+        }
+        var parts: [String] = []
+        if light > 0, light < medium { parts.append("\(text(light)) × 5–8") }
+        parts.append("\(text(medium)) × 3–5")
+        return "Warm-up · " + parts.joined(separator: " · ") + " \(settings.weightUnit.label)"
+    }
+
+    private func warmupRow(_ text: String) -> some View {
+        Label(text, systemImage: "flame")
+            .font(.caption)
+            .foregroundStyle(.orange)
+            .listRowInsets(.vertical, 4)
+            .accessibilityLabel(text.replacingOccurrences(of: "×", with: "times"))
+    }
+
     // MARK: - Coach
 
     /// The plan item behind an exercise group (primary or its alternate).

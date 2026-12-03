@@ -168,6 +168,17 @@ enum VitalKind: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// How far back to look for the latest reading. Weigh-ins and body
+    /// composition are logged occasionally, not daily: a 30-day window made
+    /// the weight card show "--" a month after the last weigh-in.
+    var lookbackDays: Int {
+        switch self {
+        case .bodyWeight, .bodyFat, .leanBodyMass, .bmi: 365
+        case .vo2Max: 90
+        default: 30
+        }
+    }
+
     var aggregation: VitalAggregation {
         switch self {
         case .steps, .activeEnergy, .exerciseMinutes: .dailySum

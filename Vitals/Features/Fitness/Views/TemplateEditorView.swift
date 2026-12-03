@@ -37,12 +37,14 @@ struct TemplateEditorView: View {
                 Section("Name") {
                     TextField("e.g. Push Day A", text: $template.name)
                         .textInputAutocapitalization(.words)
+                        .frame(minHeight: 44)
                 }
 
                 if template.items.isEmpty {
                     Section("Exercises") {
                         Text("No exercises yet.")
                             .foregroundStyle(.secondary)
+                            .frame(minHeight: 44)
                     }
                 } else {
                     ForEach(template.orderedItems) { item in
@@ -55,10 +57,14 @@ struct TemplateEditorView: View {
                         showingPicker = true
                     } label: {
                         Label("Add Exercises", systemImage: "plus")
+                            .frame(minHeight: 44)
                     }
                 }
 
             }
+            // Lets the column-title rows be shorter than the 44pt default;
+            // every other row is 44pt+ from its own content and padding.
+            .environment(\.defaultMinListRowHeight, 24)
             .navigationTitle(isNew ? "New Workout" : "Edit Workout")
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
@@ -168,6 +174,8 @@ struct TemplateEditorView: View {
             }
             .font(.footnote.weight(.semibold))
             .foregroundStyle(.secondary)
+            // Titles only: same font, much less height than a full row.
+            .listRowInsets(.vertical, 2)
 
             ForEach(item.orderedSets) { planSet in
                 planSetRow(planSet, item: item)
@@ -187,6 +195,7 @@ struct TemplateEditorView: View {
             } label: {
                 Label("Add Set", systemImage: "plus")
                     .font(.subheadline)
+                    .frame(minHeight: 44)
             }
         } header: {
             HStack {

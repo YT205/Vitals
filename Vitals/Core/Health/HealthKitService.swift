@@ -131,13 +131,14 @@ final class HealthKitService {
         }
     }
 
-    /// Newest sample within the last 30 days.
+    /// Newest sample within the kind's lookback window (30 days for most
+    /// vitals, a year for body composition).
     private func mostRecentQuantity(
         for kind: VitalKind
     ) async throws -> (value: Double, date: Date)? {
         guard let type = kind.quantityType else { return nil }
         let unit = kind.unit
-        let start = Calendar.current.date(byAdding: .day, value: -30, to: .now)
+        let start = Calendar.current.date(byAdding: .day, value: -kind.lookbackDays, to: .now)
         let predicate = HKQuery.predicateForSamples(withStart: start, end: .now)
         let sort = [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]
 
