@@ -23,6 +23,9 @@ struct StackMotionSimulator {
     /// Jolts (phone placed, pin set): times in seconds. A resting phone that
     /// gets bumped ends up still again, so each is a ±3 m/s² pair (40 ms).
     var jolts: [Double] = []
+    /// The plate landing on the stack at the bottom of every rep: a ringing
+    /// jolt (~10 Hz, decaying over ~0.4 s) plus a brief sensor offset.
+    var landingThud = false
 
     func samples(_ reps: [Rep]) -> [(t: Double, a: Double)] {
         // Segments of the clean acceleration profile.
@@ -36,6 +39,15 @@ struct StackMotionSimulator {
         segments.append((leadOut, { _ in 0 }))
 
         var rng = SplitMix64(seed: seed)
+        // When each rep's lowering ends (the plate lands).
+        var landings: [Double] = []
+        var cursor = leadIn
+        for rep in reps {
+            cursor += rep.up + rep.topHold + rep.down
+            landings.append(cursor)
+            cursor += rep.bottomHold
+        }
+
         var output: [(Double, Double)] = []
         let dt = 1 / rateHz
         var t = 0.0
@@ -43,6 +55,11 @@ struct StackMotionSimulator {
         for segment in segments {
             while t < segmentStart + segment.duration {
                 var a = segment.accel(t - segmentStart) + bias + noise * rng.gaussian()
+                if landingThud, let land = landings.last(where: { $0 <= t }), t - land < 2 {
+                    let s = t - land
+                    a += 4 * exp(-s / 0.12) * sin(2 * .pi * 10 * s)   // ringing
+                    a += 0.08 * exp(-s / 0.8)                           // settling offset
+                }
                 if jolts.contains(where: { t >= $0 && t < $0 + 0.02 }) { a += 3 }
                 if jolts.contains(where: { t >= $0 + 0.02 && t < $0 + 0.04 }) { a -= 3 }
                 output.append((t, a))

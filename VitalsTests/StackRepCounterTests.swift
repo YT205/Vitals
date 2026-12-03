@@ -39,6 +39,34 @@ struct StackRepCounterTests {
         #expect(wrong.count <= 3)
     }
 
+    @Test("Counts as the plate lands, not seconds later", arguments: [false, true])
+    func countTiming(landingThud: Bool) {
+        let reps = Array(repeating: StackMotionSimulator.Rep(travel: 0.28), count: 8)
+        for seed in UInt64(1)...10 {
+            var sim = StackMotionSimulator()
+            sim.seed = seed
+            sim.landingThud = landingThud
+            var landings: [Double] = []
+            var t = sim.leadIn
+            for rep in reps {
+                t += rep.up + rep.topHold + rep.down
+                landings.append(t)
+                t += rep.bottomHold
+            }
+            var counter = StackRepCounter()
+            var countTimes: [Double] = []
+            for sample in sim.samples(reps) where counter.process(t: sample.t, verticalAcceleration: sample.a) {
+                countTimes.append(sample.t)
+            }
+            #expect(countTimes.count == reps.count, "seed \(seed)")
+            for (counted, landed) in zip(countTimes, landings) {
+                // Within the last stretch of the lowering, never after landing.
+                #expect(counted - landed <= 0.3, "seed \(seed): \(counted - landed)s after landing")
+                #expect(counted - landed >= -1.0, "seed \(seed): counted too early")
+            }
+        }
+    }
+
     @Test("Device-frame input: phone flat or tilted on the plate")
     func deviceFrameProjection() {
         let samples = StackMotionSimulator().samples(

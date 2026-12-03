@@ -36,6 +36,12 @@ enum StackScenarios {
         list.append(("setup jolts then x10", 10,
                      jolty.samples(Array(repeating: Rep(travel: 0.28), count: 10))))
 
+        var thud = StackMotionSimulator()
+        thud.seed = seed
+        thud.landingThud = true
+        list.append(("landing thud x10", 10,
+                     thud.samples(Array(repeating: Rep(travel: 0.28), count: 10))))
+
         var idle = StackMotionSimulator()
         idle.seed = seed
         idle.leadIn = 20

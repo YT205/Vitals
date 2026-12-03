@@ -34,6 +34,17 @@ struct StackRepCounter {
         var minTravel = 0.025
         /// The return must cover this fraction of the rise to count.
         var returnFraction = 0.4
+        /// Reps are counted live, as the plate lands -- not after the stack
+        /// settles (wobble at the bottom can keep the "still moving" phase
+        /// open for seconds). Primary trigger: the lowering has slowed below
+        /// this fraction of its peak speed and returned at least
+        /// `returnFraction` of the rise.
+        var landingSpeedFraction = 0.25
+        /// Backup trigger: the lowering has covered this multiple of the
+        /// rise. (Lower values count the first rep of a set early, because
+        /// its rise reads short.) If neither fires, the rep is judged when
+        /// the phase closes.
+        var liveReturnFraction = 1.5
         /// Phases shorter than this are ignored as jolts, seconds.
         var minPhaseDuration = 0.2
         /// A rise waits at most this long for its return, seconds.
@@ -64,6 +75,7 @@ struct StackRepCounter {
     private var direction = Direction.none
     private var phaseStart = 0.0
     private var phaseDisplacement = 0.0
+    private var phasePeakSpeed = 0.0
     private var stillSince: Double?
     private var zeroedThisStill = false
 
@@ -172,12 +184,41 @@ struct StackRepCounter {
                 direction = moving
                 phaseStart = t
                 phaseDisplacement = 0
+                phasePeakSpeed = 0
             }
         }
 
         if direction != .none {
             phaseDisplacement += abs(velocity) * dt
+            phasePeakSpeed = max(phasePeakSpeed, abs(velocity))
         }
+
+        // Live count: the stack is coming back down and has covered most of
+        // the rise.
+        if direction == .down, let rise = pendingRise {
+            let liveReturn = returned + phaseDisplacement
+            let landing = phasePeakSpeed > 0
+                && abs(velocity) < config.landingSpeedFraction * phasePeakSpeed
+                && liveReturn >= config.returnFraction * rise.travel
+            if liveReturn >= config.liveReturnFraction * rise.travel || landing {
+                let amplitude = (rise.travel + liveReturn) / 2
+                if amplitude >= riseThreshold {
+                    registerRep(amplitude: amplitude)
+                }
+            }
+        }
+    }
+
+    private mutating func registerRep(amplitude: Double) {
+        count += 1
+        if let typical = typicalTravel {
+            typicalTravel = 0.7 * typical + 0.3 * amplitude
+        } else {
+            typicalTravel = amplitude
+        }
+        // The rest of this lowering belongs to the counted rep.
+        pendingRise = nil
+        returned = 0
     }
 
     private mutating func closePhase(at t: Double) {
@@ -209,12 +250,7 @@ struct StackRepCounter {
             // about the same amount, so judge the rep by their average.
             let amplitude = (rise.travel + returned) / 2
             if amplitude >= riseThreshold {
-                count += 1
-                if let typical = typicalTravel {
-                    typicalTravel = 0.7 * typical + 0.3 * amplitude
-                } else {
-                    typicalTravel = amplitude
-                }
+                registerRep(amplitude: amplitude)
             }
             // Either a rep or a wiggle that came back down: start over.
             pendingRise = nil
