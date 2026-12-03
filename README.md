@@ -76,7 +76,7 @@ workout library.
 Headless build check:
 ```bash
 xcodebuild -project Vitals.xcodeproj -scheme Vitals \
-  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro Max' \
   CODE_SIGNING_ALLOWED=NO build
 ```
 

@@ -162,6 +162,15 @@ final class ActiveWorkoutViewModel {
         }
     }
 
+    /// Un-starts a set (play pressed by mistake): no timing kept, dial back
+    /// to idle.
+    func cancelSet(_ entry: SetEntry) {
+        guard isTiming(entry) else { return }
+        entry.startedAt = nil
+        activeSetID = nil
+        goIdle()
+    }
+
     /// Un-does a completed set (checkmark tapped by mistake). Clears its
     /// timing so re-running it re-times it.
     func resetSet(_ entry: SetEntry) {

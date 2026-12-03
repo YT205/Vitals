@@ -53,16 +53,19 @@ struct ActiveWorkoutView: View {
 
     var body: some View {
         List {
+            // Real list sections (not hand-padded cards) so they're exactly
+            // as wide as the exercise tables below on every device.
             Section { headerCard }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
 
             // Always present -- the dial changes phase instead of the bar
             // appearing and disappearing (which also caused transient
             // invalid-frame warnings during the insert/remove animation).
+            // Tinted with the phase colour so it reads as its own block.
             Section { timerBar }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
+                .listRowBackground(
+                    model.dialTint.opacity(0.14)
+                        .animation(.snappy, value: model.dialTint)
+                )
 
             ForEach(groups) { group in
                 if isCollapsed(group) {
@@ -222,58 +225,53 @@ struct ActiveWorkoutView: View {
     // MARK: - Header
 
     private var headerCard: some View {
-        Card {
-            VStack(spacing: 12) {
-                HStack(alignment: .top) {
-                    TimelineView(.periodic(from: .now, by: 1)) { _ in
-                        StatBlock(
-                            value: session.formattedDuration,
-                            caption: "Duration"
-                        )
-                    }
+        VStack(spacing: 12) {
+            HStack(alignment: .top) {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
                     StatBlock(
-                        value: liveSetTimeText,
-                        caption: "In Set"
-                    )
-                    StatBlock(
-                        value: settings.formattedWeight(fromKilograms: session.totalVolumeKg),
-                        caption: "Volume"
-                    )
-                    StatBlock(
-                        value: "\(session.completedSets.count)",
-                        caption: "Sets"
+                        value: session.formattedDuration,
+                        caption: "Duration"
                     )
                 }
+                StatBlock(
+                    value: liveSetTimeText,
+                    caption: "In Set"
+                )
+                StatBlock(
+                    value: settings.formattedWeight(fromKilograms: session.totalVolumeKg),
+                    caption: "Volume"
+                )
+                StatBlock(
+                    value: "\(session.completedSets.count)",
+                    caption: "Sets"
+                )
+            }
 
-                Divider()
+            Divider()
 
-                HStack(spacing: 6) {
-                    Image(systemName: "heart.fill")
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .symbolEffect(.pulse, isActive: model.heartRate != nil)
+            HStack(spacing: 6) {
+                Image(systemName: "heart.fill")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .symbolEffect(.pulse, isActive: model.heartRate != nil)
 
-                    if let heartRate = model.heartRate {
-                        Text("\(Int(heartRate.bpm.rounded())) BPM")
-                            .font(.footnote.weight(.semibold))
-                            .contentTransition(.numericText())
-                        Text("· \(heartRate.date.formatted(date: .omitted, time: .shortened))")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                    } else {
-                        Text("No heart rate yet")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                    }
-
-                    Spacer()
+                if let heartRate = model.heartRate {
+                    Text("\(Int(heartRate.bpm.rounded())) BPM")
+                        .font(.footnote.weight(.semibold))
+                        .contentTransition(.numericText())
+                    Text("· \(heartRate.date.formatted(date: .omitted, time: .shortened))")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                } else {
+                    Text("No heart rate yet")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
                 }
+
+                Spacer()
             }
         }
-        // 20pt matches the insetGrouped list margin so this card lines up
-        // flush with the exercise tables below.
-        .padding(.horizontal, 20)
-        .padding(.top, 8)
+        .padding(.vertical, 6)
     }
 
     /// Saved set time plus the live clock if a set is running.
@@ -285,38 +283,36 @@ struct ActiveWorkoutView: View {
     /// The persistent dial. Idle grey, filling while lifting, draining blue
     /// during rest, orange counting up once the planned rest is spent.
     private var timerBar: some View {
-        Card(padding: 12) {
-            HStack(spacing: 14) {
-                ProgressRing(progress: model.dialProgress, lineWidth: 5, tint: model.dialTint)
-                    .frame(width: 34, height: 34)
-                    .animation(.snappy, value: model.dialTint)
+        HStack(spacing: 14) {
+            ProgressRing(progress: model.dialProgress, lineWidth: 5, tint: model.dialTint)
+                .frame(width: 34, height: 34)
+                .animation(.snappy, value: model.dialTint)
 
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(model.dialValueText)
-                        .font(.title3.weight(.semibold).monospacedDigit())
-                        .contentTransition(.numericText())
-                        .foregroundStyle(model.phase == .overtime ? model.dialTint : .primary)
-                    Text(model.dialCaption)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(model.dialValueText)
+                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .contentTransition(.numericText())
+                    .foregroundStyle(model.phase == .overtime ? model.dialTint : .primary)
+                Text(model.dialCaption)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
 
-                Spacer()
+            Spacer()
 
-                if model.phase == .rest {
-                    Button("+30s") { model.addRest(seconds: 30) }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                }
+            if model.phase == .rest {
+                Button("+30s") { model.addRest(seconds: 30) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
 
-                if model.phase == .rest || model.phase == .overtime {
-                    Button("Skip") { model.skipRest() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                }
+            if model.phase == .rest || model.phase == .overtime {
+                Button("Skip") { model.skipRest() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.vertical, 2)
     }
 
     // MARK: - Collapsed exercises
@@ -394,15 +390,18 @@ struct ActiveWorkoutView: View {
     /// One editable cell, wired so Next walks weight -> reps -> next set,
     /// crossing into the next exercise, and Copy Down fills the remaining
     /// sets of the same exercise.
-    /// After the stack counter closes: the count becomes the set's reps
-    /// (unless it counted nothing) and the set finishes into rest.
+    /// After the stack counter closes: Done makes the count the set's reps
+    /// (unless it counted nothing) and finishes into rest; Cancel Set puts
+    /// the set back to not started.
     private func applyCountedReps() {
-        guard let result = counting.takeResult() else { return }
-        if result.count > 0 {
-            result.entry.reps = result.count
-        }
-        withAnimation(.snappy) {
-            model.finishSet(result.entry)
+        switch counting.takeResult() {
+        case .finish(let entry, let count):
+            if count > 0 { entry.reps = count }
+            withAnimation(.snappy) { model.finishSet(entry) }
+        case .cancelSet(let entry):
+            withAnimation(.snappy) { model.cancelSet(entry) }
+        case nil:
+            break
         }
     }
 

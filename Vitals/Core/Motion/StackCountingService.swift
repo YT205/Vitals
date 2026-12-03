@@ -24,9 +24,11 @@ final class StackCountingService {
         let startedAt: Date
     }
 
-    struct Result {
-        let entry: SetEntry
-        let count: Int
+    enum Result {
+        /// Done: fill the reps (if any were counted) and finish the set.
+        case finish(SetEntry, count: Int)
+        /// Play was pressed by mistake: un-start the set.
+        case cancelSet(SetEntry)
     }
 
     private(set) var active: Active?
@@ -86,7 +88,14 @@ final class StackCountingService {
     func stopForFinish() {
         guard let active else { return }
         let finalCount = stop(saving: active)
-        pendingResult = Result(entry: active.entry, count: finalCount)
+        pendingResult = .finish(active.entry, count: finalCount)
+    }
+
+    /// Cancel Set: stop, discard the recording, and un-start the set.
+    func cancelSet() {
+        guard let active else { return }
+        stop(saving: active, keepRecording: false)
+        pendingResult = .cancelSet(active.entry)
     }
 
     /// "Count manually": stop without touching the set.
@@ -101,14 +110,14 @@ final class StackCountingService {
     }
 
     @discardableResult
-    private func stop(saving active: Active) -> Int {
+    private func stop(saving active: Active, keepRecording: Bool = true) -> Int {
         let samples = recorder.stop()
         recorder.onFrame = nil
         let finalCount = box.count
         self.active = nil
         UIApplication.shared.isIdleTimerDisabled = false
 
-        if samples.count > 0 {
+        if keepRecording, samples.count > 0 {
             let recording = MotionRecording(
                 source: .phone,
                 placement: .weightStack,

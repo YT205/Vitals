@@ -53,10 +53,22 @@ struct StackCountingView: View {
                 }
                 .buttonStyle(.borderedProminent)
 
-                Button("Count Manually") {
-                    counting.cancel()
+                HStack {
+                    // Play pressed by mistake: back to not started.
+                    Button("Cancel Set", role: .destructive) {
+                        counting.cancelSet()
+                    }
+                    .foregroundStyle(.red)
+
+                    Spacer()
+
+                    // Keep the set running, just without counting.
+                    Button("Count Manually") {
+                        counting.cancel()
+                    }
+                    .foregroundStyle(.secondary)
                 }
-                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
             }
         }
         .padding()

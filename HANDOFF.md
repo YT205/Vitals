@@ -17,7 +17,7 @@ whole document before making changes.
 - **Always verify with real builds**, both targets:
   ```bash
   xcodebuild -project Vitals.xcodeproj -scheme Vitals \
-    -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
+    -destination 'platform=iOS Simulator,name=iPhone 18 Pro Max' \
     -configuration Debug CODE_SIGNING_ALLOWED=NO build
   xcodebuild -project Vitals.xcodeproj -scheme VitalsWatch \
     -destination 'platform=watchOS Simulator,name=Apple Watch Series 12 (46mm)' \
@@ -269,7 +269,7 @@ open Vitals.xcodeproj      # or build headless as below
 Build/verify (always both, log-and-grep — full output floods context):
 ```bash
 xcodebuild -project Vitals.xcodeproj -scheme Vitals \
-  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro Max' \
   CODE_SIGNING_ALLOWED=NO build > /tmp/ios.log 2>&1; grep -c "error:" /tmp/ios.log
 xcodebuild -project Vitals.xcodeproj -scheme VitalsWatch \
   -destination 'platform=watchOS Simulator,name=Apple Watch Series 12 (46mm)' \
