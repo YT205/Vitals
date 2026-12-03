@@ -8,9 +8,19 @@ struct VitalsApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootTabView()
-                .environment(settings)
-                .preferredColorScheme(settings.appearance.colorScheme)
+            Group {
+                #if DEBUG
+                if let mode = ScreenshotHarness.mode {
+                    ScreenshotHarnessView(mode: mode)
+                } else {
+                    RootTabView()
+                }
+                #else
+                RootTabView()
+                #endif
+            }
+            .environment(settings)
+            .preferredColorScheme(settings.appearance.colorScheme)
         }
         .modelContainer(VitalsModelContainer.shared)
     }

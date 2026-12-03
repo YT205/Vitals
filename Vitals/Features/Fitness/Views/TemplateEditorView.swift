@@ -24,8 +24,6 @@ struct TemplateEditorView: View {
     @State private var padTarget: NumberPadTarget?
     /// The exercise an alternative is being picked for.
     @State private var pickingAlternateFor: TemplateItem?
-    /// The exercise whose custom rep range is being edited.
-    @State private var customRangeFor: TemplateItem?
 
     private var canSave: Bool {
         !template.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -37,14 +35,12 @@ struct TemplateEditorView: View {
                 Section("Name") {
                     TextField("e.g. Push Day A", text: $template.name)
                         .textInputAutocapitalization(.words)
-                        .frame(minHeight: 44)
                 }
 
                 if template.items.isEmpty {
                     Section("Exercises") {
                         Text("No exercises yet.")
                             .foregroundStyle(.secondary)
-                            .frame(minHeight: 44)
                     }
                 } else {
                     ForEach(template.orderedItems) { item in
@@ -57,14 +53,13 @@ struct TemplateEditorView: View {
                         showingPicker = true
                     } label: {
                         Label("Add Exercises", systemImage: "plus")
-                            .frame(minHeight: 44)
                     }
                 }
 
             }
             // Lets the column-title rows be shorter than the 44pt default;
             // every other row is 44pt+ from its own content and padding.
-            .environment(\.defaultMinListRowHeight, 24)
+            .environment(\.defaultMinListRowHeight, 36)
             .navigationTitle(isNew ? "New Workout" : "Edit Workout")
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
@@ -105,9 +100,6 @@ struct TemplateEditorView: View {
                 ) { exercises in
                     addExercises(exercises)
                 }
-            }
-            .sheet(item: $customRangeFor) { item in
-                CustomRepRangeSheet(item: item)
             }
             .sheet(item: $pickingAlternateFor) { item in
                 // Multi-select picker reused; the first pick becomes the
@@ -180,7 +172,7 @@ struct TemplateEditorView: View {
             ForEach(item.orderedSets) { planSet in
                 planSetRow(planSet, item: item)
                     // Taller value boxes, same 44pt row: trade row padding for box.
-                    .listRowInsets(.vertical, 3)
+                    .listRowInsets(.vertical, 5)
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) {
                             deleteSet(planSet, from: item)
@@ -195,7 +187,6 @@ struct TemplateEditorView: View {
             } label: {
                 Label("Add Set", systemImage: "plus")
                     .font(.subheadline)
-                    .frame(minHeight: 44)
             }
         } header: {
             HStack {
@@ -334,7 +325,6 @@ struct TemplateEditorView: View {
                         }
                     }
                 }
-                Button("Custom…") { customRangeFor = item }
             }
             if range != nil {
                 Button("Off", role: .destructive) { item.repRange = nil }
@@ -452,7 +442,7 @@ struct TemplateEditorView: View {
                 .font(.callout)
                 .foregroundStyle(isPlaceholder ? .tertiary : .primary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, minHeight: 38)
+                .frame(maxWidth: .infinity, minHeight: 36)
                 .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
                 .contentShape(.rect)
         }
@@ -677,40 +667,3 @@ private struct ReorderExercisesSheet: View {
 
 
 
-/// Pick any rep range for the coach.
-private struct CustomRepRangeSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let item: TemplateItem
-
-    @State private var low = 8
-    @State private var high = 12
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Stepper("From \(low) reps", value: $low, in: 1...50)
-                Stepper("To \(high) reps", value: $high, in: 1...50)
-            }
-            .navigationTitle("Rep Range")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        item.repRange = RepRange(low: min(low, high), high: max(low, high))
-                        dismiss()
-                    }
-                }
-            }
-            .onAppear {
-                if let range = item.repRange {
-                    low = range.low
-                    high = range.high
-                }
-            }
-        }
-        .presentationDetents([.height(220)])
-    }
-}

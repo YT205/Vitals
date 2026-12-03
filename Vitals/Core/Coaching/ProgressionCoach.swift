@@ -14,7 +14,7 @@ struct RepRange: Codable, Hashable, Sendable {
     var label: String { low == high ? "\(low)" : "\(low)–\(high)" }
 
     /// Presets offered in the editor.
-    static let presets: [(Int, Int)] = [(3, 5), (5, 8), (6, 10), (8, 12), (10, 15), (12, 15), (15, 20)]
+    static let presets: [(Int, Int)] = [(3, 5), (5, 8), (8, 10), (8, 12)]
 }
 
 /// Double progression with one twist (the user's rule): if any working set

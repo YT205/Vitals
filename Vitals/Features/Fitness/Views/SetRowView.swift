@@ -57,7 +57,7 @@ struct SetRowView: View {
         .opacity(entry.isDone ? 0.6 : 1)
         .listRowBackground(isTiming ? Color.accentColor.opacity(0.08) : nil)
         // Taller value boxes, same 44pt row: trade row padding for box.
-        .listRowInsets(.vertical, 3)
+        .listRowInsets(.vertical, 5)
     }
 
     private func valueBox(
@@ -78,7 +78,7 @@ struct SetRowView: View {
                 }
             }
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, minHeight: 38)
+                .frame(maxWidth: .infinity, minHeight: 36)
                 // A slightly lighter grey than the row, so the tappable area
                 // reads as a filled field without an outline.
                 .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))

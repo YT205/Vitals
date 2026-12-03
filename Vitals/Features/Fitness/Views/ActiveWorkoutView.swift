@@ -75,7 +75,6 @@ struct ActiveWorkoutView: View {
                 if isCollapsed(group) {
                     Section {
                         collapsedRow(group)
-                            .frame(minHeight: 44)
                     }
                 } else {
                     Section {
@@ -199,7 +198,7 @@ struct ActiveWorkoutView: View {
         }
         .listStyle(.insetGrouped)
         // Column titles and the warm-up line can be shorter than 44pt.
-        .environment(\.defaultMinListRowHeight, 24)
+        .environment(\.defaultMinListRowHeight, 36)
         .navigationTitle(session.title)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(model.isSaving)

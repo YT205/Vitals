@@ -284,6 +284,11 @@ xcodebuild -project Vitals.xcodeproj -scheme VitalsWatch \
   -destination 'platform=watchOS Simulator,name=Apple Watch Ultra 4 (49mm)' \
   CODE_SIGNING_ALLOWED=NO build > /tmp/watch.log 2>&1; grep -c "error:" /tmp/watch.log
 ```
+Layout check without a device (debug builds only): launch the simulator app
+with `-vitalsScreenshot editor` or `-vitalsScreenshot workout`
+(`App/ScreenshotHarness.swift`, sample data in memory), then
+`xcrun simctl io booted screenshot out.png`.
+
 Warnings hide in incremental builds; use a fresh `-derivedDataPath` to
 re-emit all of them. Commit with `git commit -F /tmp/msg.txt` (long `-m`
 strings have hung this shell repeatedly).
