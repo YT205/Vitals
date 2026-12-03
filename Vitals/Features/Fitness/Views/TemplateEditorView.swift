@@ -130,7 +130,7 @@ struct TemplateEditorView: View {
     @ViewBuilder
     private func exerciseSection(_ item: TemplateItem) -> some View {
         Section {
-            // Column titles, with the exercise's rest picker beside REPS.
+            // Column titles, aligned with the set rows below.
             HStack(spacing: 10) {
                 Text("Set")
                     .frame(width: 24)
@@ -140,29 +140,6 @@ struct TemplateEditorView: View {
                     .font(.caption)
                 repRangeMenu(for: item)
                     .frame(maxWidth: .infinity)
-
-                Menu {
-                    ForEach(Array(stride(from: 15, through: 300, by: 15)), id: \.self) { seconds in
-                        Button(WorkoutSession.formatMinutesSeconds(Double(seconds))) {
-                            item.restSeconds = seconds
-                        }
-                    }
-                } label: {
-                    // Tinted pill so it reads as tappable, unlike the titles.
-                    HStack(spacing: 3) {
-                        Image(systemName: "timer")
-                        Text(WorkoutSession.formatMinutesSeconds(Double(item.restSeconds)))
-                            .monospacedDigit()
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption2.weight(.semibold))
-                    }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.accentColor.opacity(0.15), in: .capsule)
-                }
-                .accessibilityLabel("Rest between sets, \(item.restSeconds) seconds")
             }
             .font(.footnote.weight(.semibold))
             .foregroundStyle(.secondary)
@@ -192,6 +169,7 @@ struct TemplateEditorView: View {
             HStack {
                 Text(item.exerciseName)
                 Spacer()
+                restMenu(for: item)
                 repCountingMenu(for: item)
                 // Sections can't drag-reorder, so ordering lives here instead.
                 Menu {
@@ -347,6 +325,30 @@ struct TemplateEditorView: View {
         .accessibilityLabel(range.map { "Rep range \($0.label), change" } ?? "Set a coach rep range")
     }
 
+    /// Header pill: rest between this exercise's sets.
+    private func restMenu(for item: TemplateItem) -> some View {
+        Menu {
+            ForEach(Array(stride(from: 15, through: 300, by: 15)), id: \.self) { seconds in
+                Button(WorkoutSession.formatMinutesSeconds(Double(seconds))) {
+                    item.restSeconds = seconds
+                }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: "timer")
+                Text(WorkoutSession.formatMinutesSeconds(Double(item.restSeconds)))
+                    .monospacedDigit()
+            }
+            .font(.caption.weight(.semibold))
+            .textCase(nil)
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Color.accentColor.opacity(0.15), in: .capsule)
+        }
+        .accessibilityLabel("Rest between sets, \(item.restSeconds) seconds")
+    }
+
     /// Header pill: how this exercise's reps get counted.
     private func repCountingMenu(for item: TemplateItem) -> some View {
         let mode = countingMode(for: item)
@@ -365,10 +367,9 @@ struct TemplateEditorView: View {
             }
             .pickerStyle(.inline)
         } label: {
-            HStack(spacing: 3) {
-                Image(systemName: mode.systemImage)
-                Text(mode.shortLabel)
-            }
+            // Icon only, so long exercise names keep one line; the menu
+            // spells out the choices.
+            Image(systemName: mode.systemImage)
             .font(.caption.weight(.semibold))
             .textCase(nil)
             .foregroundStyle(mode == .off ? Color.secondary : Color.accentColor)
