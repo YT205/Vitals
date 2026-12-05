@@ -25,6 +25,8 @@ enum SyncKeys {
     /// File-transfer metadata: the watch set a motion recording belongs to.
     static let motionSetID = "motionSetID"
     static let motionActualReps = "motionActualReps"
+    /// Phone -> watch: record wrist motion during sets (Rep Counting Lab).
+    static let recordWristMotion = "recordWristMotion"
 }
 
 // MARK: - Phone -> Watch
@@ -67,6 +69,8 @@ struct SyncFinishedWorkout: Codable {
     let startedAt: Date
     let endedAt: Date
     let sets: [SyncPerformedSet]
+    /// Effort 1–10 chosen on the watch's finish screen (already in Health).
+    var effortScore: Int? = nil
 }
 
 struct SyncPerformedSet: Codable {

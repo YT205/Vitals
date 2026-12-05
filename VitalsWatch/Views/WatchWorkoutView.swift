@@ -9,14 +9,9 @@ struct WatchWorkoutView: View {
     private var manager: WatchWorkoutManager { .shared }
     private var sync: WatchSyncService { .shared }
 
-    @AppStorage(WatchWorkoutManager.recordMotionKey) private var recordMotion = true
-
+    // While a workout runs, WatchRootView shows ActiveWorkoutPages instead.
     var body: some View {
-        if manager.isRunning {
-            ActiveWorkoutPages()
-        } else {
-            templatePicker
-        }
+        templatePicker
     }
 
     /// Workouts are planned on the phone; the watch just starts them.
@@ -61,10 +56,6 @@ struct WatchWorkoutView: View {
                             }
                         }
 
-                        Toggle(isOn: $recordMotion) {
-                            Label("Record motion", systemImage: "waveform.path.ecg")
-                                .font(.caption2)
-                        }
                     }
                     .listStyle(.carousel)
                 }
@@ -91,9 +82,21 @@ struct WatchWorkoutView: View {
 
 // MARK: - Active workout
 
-/// Left: totals. Middle: current set + plan. Right: music.
-private struct ActiveWorkoutPages: View {
-    @State private var selectedPage = 1
+/// The whole screen while a workout runs (the app's other pages are hidden
+/// so there's one swipe layer): totals · current set · music.
+struct ActiveWorkoutPages: View {
+    @State private var selectedPage = Self.initialPage
+    /// What to do once the finish sheet has closed (never mid-dismiss).
+    @State private var pendingFinish: FinishChoice?
+
+    private var manager: WatchWorkoutManager { .shared }
+
+    private static var initialPage: Int {
+        #if DEBUG
+        if WatchScreenshot.mode == "metrics" { return 0 }
+        #endif
+        return 1
+    }
 
     var body: some View {
         TabView(selection: $selectedPage) {
@@ -105,19 +108,45 @@ private struct ActiveWorkoutPages: View {
                 .tag(2)
         }
         .tabViewStyle(.page)
+        .sheet(
+            isPresented: Binding(
+                get: { manager.finishPromptShown },
+                set: { manager.finishPromptShown = $0 }
+            ),
+            onDismiss: {
+                guard let choice = pendingFinish else { return }
+                pendingFinish = nil
+                Task {
+                    switch choice {
+                    case .save(let effort): await manager.finishWorkout(effortScore: effort)
+                    case .discard: await manager.discardWorkout()
+                    }
+                }
+            }
+        ) {
+            FinishWorkoutSheet { choice in
+                pendingFinish = choice
+                manager.finishPromptShown = false
+            }
+        }
     }
 }
 
-/// Overall workout metrics, like the phone's header card.
+enum FinishChoice {
+    case save(effort: Int)
+    case discard
+}
+
+/// Overall workout metrics, plus Pause and End.
 private struct MetricsPage: View {
     @Environment(AppSettings.self) private var settings
 
     private var manager: WatchWorkoutManager { .shared }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
-                Text(manager.elapsedText)
+                Text(manager.isPaused ? "Paused" : manager.elapsedText)
                     .font(.system(.title2, design: .rounded).weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(.yellow)
@@ -146,12 +175,24 @@ private struct MetricsPage: View {
 
             Spacer(minLength: 0)
 
-            Button(role: .destructive) {
-                Task { await manager.endWorkout() }
-            } label: {
-                Label("End", systemImage: "xmark")
-                    .font(.caption)
-                    .frame(maxWidth: .infinity)
+            HStack(spacing: 6) {
+                Button {
+                    manager.isPaused ? manager.resume() : manager.pause()
+                } label: {
+                    Image(systemName: manager.isPaused ? "play.fill" : "pause.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .tint(.yellow)
+                .accessibilityLabel(manager.isPaused ? "Resume workout" : "Pause workout")
+
+                Button {
+                    manager.finishPromptShown = true
+                } label: {
+                    Image(systemName: "xmark")
+                        .frame(maxWidth: .infinity)
+                }
+                .tint(.red)
+                .accessibilityLabel("End workout")
             }
             .buttonStyle(.bordered)
         }
@@ -178,20 +219,25 @@ private struct MetricsPage: View {
     }
 }
 
-/// The main page: what you're lifting right now, the dial, a set-position
-/// bar -- and the whole plan below it, crown-scrollable, with per-set editing.
+/// The current set (dial and controls side by side), then a compact list of
+/// exercises: tap one to do it next.
 private struct CurrentSetPage: View {
     @Environment(AppSettings.self) private var settings
 
     private var manager: WatchWorkoutManager { .shared }
 
     @State private var editingSet: WatchWorkoutManager.PerformedSet?
+    /// Finished exercises opened to fix a number.
+    @State private var expanded: Set<String> = []
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 10) {
+            VStack(spacing: 8) {
+                if manager.isPaused {
+                    pausedBanner
+                }
                 currentSetCard
-                planList
+                exerciseList
             }
         }
         .sheet(item: $editingSet) { target in
@@ -199,19 +245,29 @@ private struct CurrentSetPage: View {
         }
     }
 
-    // MARK: - Current set
+    private var pausedBanner: some View {
+        Button {
+            manager.resume()
+        } label: {
+            Label("Paused · Resume", systemImage: "play.fill")
+                .font(.caption.weight(.semibold))
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .tint(.yellow)
+    }
+
+    // MARK: Current set
 
     @ViewBuilder
     private var currentSetCard: some View {
         if manager.allDone {
-            VStack(spacing: 8) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(.green)
-                Text("All sets done")
+            VStack(spacing: 6) {
+                Label("All sets done", systemImage: "checkmark.circle.fill")
                     .font(.headline)
+                    .foregroundStyle(.green)
                 Button {
-                    Task { await manager.endWorkout() }
+                    manager.finishPromptShown = true
                 } label: {
                     Label("Finish", systemImage: "flag.checkered")
                         .frame(maxWidth: .infinity)
@@ -219,100 +275,66 @@ private struct CurrentSetPage: View {
                 .buttonStyle(.borderedProminent)
             }
         } else if let current = manager.currentSet {
-            VStack(spacing: 6) {
-                Text(current.exerciseName)
-                    .font(.headline)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-
-                if current.countingMode != .off {
-                    Label(current.countingMode.shortLabel, systemImage: current.countingMode.systemImage)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(
-                        current.weightKg > 0
-                            ? settings.displayWeight(fromKilograms: current.weightKg)
-                                .formatted(.number.precision(.fractionLength(0...1)))
-                            : "--"
-                    )
-                    .font(.system(.title2, design: .rounded).weight(.semibold))
-                    Text(settings.weightUnit.label)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Text("x \(current.reps)")
-                        .font(.title3.weight(.medium))
-                }
-
-                // Coach: today's goal (heavier weight on a bump day).
-                if let goal = current.goalReps {
-                    Group {
-                        if let goalWeight = current.goalWeightKg {
-                            Label(
-                                "Go up · \(settings.displayWeight(fromKilograms: goalWeight).formatted(.number.precision(.fractionLength(0...1)))) × \(goal)+",
-                                systemImage: "arrow.up.circle.fill"
-                            )
-                            .foregroundStyle(.orange)
-                        } else {
-                            Label("Goal \(goal)", systemImage: "target")
-                                .foregroundStyle(.tint)
-                        }
-                    }
-                    .font(.system(size: 11, weight: .semibold))
-                }
-
-                // The dial lives here too: set time, rest countdown, overtime.
-                ZStack {
-                    ProgressRing(
-                        progress: manager.dialProgress,
-                        lineWidth: 5,
-                        tint: manager.dialTint
-                    )
-                    .frame(width: 56, height: 56)
-
-                    VStack(spacing: 0) {
-                        Text(manager.dialText)
-                            .font(.system(.caption, design: .rounded).weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(manager.phase == .overtime ? .orange : .primary)
-                        Text(manager.dialCaption)
-                            .font(.system(size: 9))
+            VStack(spacing: 4) {
+                HStack(spacing: 4) {
+                    if current.countingMode != .off {
+                        Image(systemName: current.countingMode.systemImage)
+                            .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(.secondary)
                     }
+                    Text(current.exerciseName)
+                        .font(.headline)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
                 }
+                .multilineTextAlignment(.center)
 
-                if manager.phase == .set {
-                    recordingIndicator
+                // Tap the numbers to fix them.
+                Button {
+                    editingSet = current
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(weightText(current.weightKg))
+                            .font(.system(.title3, design: .rounded).weight(.semibold))
+                        Text(settings.weightUnit.label)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text("× \(current.reps)")
+                            .font(.title3.weight(.medium))
+                        if let goal = goalText(current) {
+                            Text(goal)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(current.goalWeightKg != nil ? Color.orange : Color.accentColor)
+                        }
+                    }
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Edit set \(current.setNumber)")
 
-                controls
+                HStack(spacing: 8) {
+                    dial
+                    controls
+                }
 
                 setPositionBar
             }
         }
     }
 
-    /// Diagnostic for rep-counting data collection: is this set being
-    /// recorded on the wrist, and did the phone on the stack pick it up?
-    @ViewBuilder
-    private var recordingIndicator: some View {
-        let phoneArmed = WatchSyncService.shared.phoneStackArmed == true
-        if manager.isRecordingMotion || phoneArmed {
-            HStack(spacing: 6) {
-                if manager.isRecordingMotion {
-                    Label("REC", systemImage: "circle.fill")
-                        .foregroundStyle(.red)
-                }
-                if phoneArmed {
-                    Label("iPhone", systemImage: "iphone")
-                        .foregroundStyle(.green)
-                }
+    private var dial: some View {
+        ZStack {
+            ProgressRing(progress: manager.dialProgress, lineWidth: 5, tint: manager.dialTint)
+            VStack(spacing: 0) {
+                Text(manager.dialText)
+                    .font(.system(.caption, design: .rounded).weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(manager.phase == .overtime ? .orange : .primary)
+                Text(manager.dialCaption)
+                    .font(.system(size: 8))
+                    .foregroundStyle(.secondary)
             }
-            .font(.system(size: 10, weight: .semibold))
-            .labelStyle(.titleAndIcon)
         }
+        .frame(width: 50, height: 50)
     }
 
     @ViewBuilder
@@ -322,8 +344,8 @@ private struct CurrentSetPage: View {
             Button {
                 manager.startSet()
             } label: {
-                Label("Start Set", systemImage: "play.fill")
-                    .frame(maxWidth: .infinity)
+                Label("Start", systemImage: "play.fill")
+                    .frame(maxWidth: .infinity, minHeight: 36)
             }
             .buttonStyle(.borderedProminent)
             // Double tap (thumb + index finger) starts the set.
@@ -332,121 +354,226 @@ private struct CurrentSetPage: View {
             Button {
                 manager.endSet()
             } label: {
-                Label("End Set", systemImage: "stop.fill")
-                    .frame(maxWidth: .infinity)
+                Label("End", systemImage: "stop.fill")
+                    .frame(maxWidth: .infinity, minHeight: 36)
             }
             .buttonStyle(.borderedProminent)
             .tint(.red)
         case .rest, .overtime:
-            HStack(spacing: 6) {
-                Button("Skip") { manager.skipRest() }
-                    .buttonStyle(.bordered)
+            VStack(spacing: 4) {
                 Button {
                     manager.startSet()
                 } label: {
                     Image(systemName: "play.fill")
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .handGestureShortcut(.primaryAction)
+                Button("Skip") { manager.skipRest() }
+                    .font(.caption2)
+                    .buttonStyle(.bordered)
             }
         }
     }
 
-    /// Which set of the current exercise you're on: one segment per set.
     private var setPositionBar: some View {
         let exerciseSets = manager.currentExerciseSets
         let currentID = manager.currentSet?.id
-
         return HStack(spacing: 3) {
             ForEach(exerciseSets) { planSet in
                 Capsule()
                     .fill(
                         planSet.isDone
                             ? Color.green
-                            : (planSet.id == currentID
-                                ? Color.accentColor
-                                : Color.gray.opacity(0.3))
+                            : (planSet.id == currentID ? Color.accentColor : Color.gray.opacity(0.3))
                     )
-                    .frame(height: 4)
+                    .frame(height: 3)
             }
         }
         .padding(.horizontal, 8)
-        .accessibilityLabel(positionLabel(exerciseSets: exerciseSets, currentID: currentID))
     }
 
-    private func positionLabel(
-        exerciseSets: [WatchWorkoutManager.PerformedSet],
-        currentID: UUID?
-    ) -> String {
-        guard let index = exerciseSets.firstIndex(where: { $0.id == currentID }) else {
-            return ""
+    // MARK: Exercise list
+
+    private var exerciseOrder: [String] {
+        manager.sets.map(\.exerciseName).reduce(into: [String]()) {
+            if !$0.contains($1) { $0.append($1) }
         }
-        return "Set \(index + 1) of \(exerciseSets.count)"
     }
 
-    // MARK: - Full plan
+    private var exerciseList: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Exercises")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
 
-    /// Every exercise and set, grouped, with an edit affordance per set.
-    private var planList: some View {
-        let grouped = Dictionary(grouping: manager.sets, by: \.exerciseName)
-        let ordered = manager.sets
-            .map(\.exerciseName)
-            .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            ForEach(exerciseOrder, id: \.self) { name in
+                let sets = manager.sets.filter { $0.exerciseName == name }
+                let isCurrent = manager.currentSet?.exerciseName == name
+                let allDone = sets.allSatisfy(\.isDone)
 
-        return VStack(alignment: .leading, spacing: 8) {
-            ForEach(ordered, id: \.self) { name in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(name)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                Button {
+                    if allDone {
+                        if expanded.contains(name) { expanded.remove(name) } else { expanded.insert(name) }
+                    } else if !isCurrent {
+                        manager.jump(toExercise: name)
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: allDone ? "checkmark.circle.fill" : (isCurrent ? "arrow.right.circle.fill" : "circle"))
+                            .foregroundStyle(allDone ? Color.green : (isCurrent ? Color.accentColor : Color.secondary))
+                        Text(name)
+                            .lineLimit(1)
+                        Spacer(minLength: 2)
+                        Text("\(sets.filter(\.isDone).count)/\(sets.count)")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    .font(.caption)
+                }
+                .buttonStyle(.bordered)
+                // No switching mid-set.
+                .disabled(manager.phase == .set && !isCurrent)
 
-                    ForEach(grouped[name] ?? []) { planSet in
+                // The current exercise (or an opened finished one): its sets,
+                // tap to fix a number.
+                if isCurrent || expanded.contains(name) {
+                    ForEach(sets) { planSet in
                         setRow(planSet)
                     }
                 }
             }
         }
-        .padding(.horizontal, 4)
         .padding(.bottom, 8)
     }
 
     private func setRow(_ planSet: WatchWorkoutManager.PerformedSet) -> some View {
-        HStack(spacing: 6) {
-            Image(
-                systemName: planSet.isDone
-                    ? "checkmark.circle.fill"
-                    : (planSet.id == manager.currentSet?.id ? "arrow.right.circle" : "circle")
-            )
-            .font(.caption)
-            .foregroundStyle(planSet.isDone ? .green : .secondary)
+        Button {
+            editingSet = planSet
+        } label: {
+            HStack(spacing: 6) {
+                Text("\(planSet.setNumber)")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 14)
+                Text("\(weightText(planSet.weightKg)) × \(planSet.reps)")
+                    .monospacedDigit()
+                Spacer(minLength: 0)
+                if planSet.isDone {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(.green)
+                }
+            }
+            .font(.caption2)
+            .padding(.horizontal, 10)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Edit set \(planSet.setNumber) of \(planSet.exerciseName)")
+    }
 
-            Text("\(planSet.setNumber)")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+    // MARK: Formatting
 
-            Text(
-                planSet.weightKg > 0
-                    ? settings.displayWeight(fromKilograms: planSet.weightKg)
-                        .formatted(.number.precision(.fractionLength(0...1)))
-                    : "--"
-            )
-            .font(.caption.weight(.medium))
+    private func weightText(_ kg: Double) -> String {
+        kg > 0
+            ? settings.displayWeight(fromKilograms: kg).formatted(.number.precision(.fractionLength(0...1)))
+            : "--"
+    }
 
-            Text("x \(planSet.reps)")
-                .font(.caption)
+    /// "goal 9", or "↑ 55" on a bump day.
+    private func goalText(_ set: WatchWorkoutManager.PerformedSet) -> String? {
+        guard let goal = set.goalReps else { return nil }
+        if let goalWeight = set.goalWeightKg {
+            return "↑\(weightText(goalWeight))×\(goal)"
+        }
+        return "goal \(goal)"
+    }
+}
 
-            Spacer(minLength: 0)
+/// End of workout: effort, save, discard (short workouts), or cancel.
+private struct FinishWorkoutSheet: View {
+    let onChoice: (FinishChoice) -> Void
 
-            Button {
-                editingSet = planSet
-            } label: {
-                Image(systemName: "pencil.circle")
+    @Environment(\.dismiss) private var dismiss
+    @State private var effort = 5.0
+
+    private var manager: WatchWorkoutManager { .shared }
+
+    private var band: (label: String, color: Color) {
+        switch Int(effort) {
+        case 1...3: ("Easy", .green)
+        case 4...6: ("Moderate", .yellow)
+        case 7...8: ("Hard", .orange)
+        default: ("All Out", .red)
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                Text("\(manager.elapsedText) · \(manager.doneCount) sets")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+
+                Text("Effort")
                     .font(.caption)
+
+                HStack(spacing: 8) {
+                    Button {
+                        effort = max(1, effort - 1)
+                    } label: {
+                        Image(systemName: "minus")
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(width: 40)
+
+                    VStack(spacing: 0) {
+                        Text("\(Int(effort))")
+                            .font(.system(size: 30, weight: .semibold, design: .rounded))
+                            .foregroundStyle(band.color)
+                            .contentTransition(.numericText())
+                        Text(band.label)
+                            .font(.caption2)
+                            .foregroundStyle(band.color)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .frame(maxWidth: .infinity)
+                    // Turn the crown to set effort.
+                    .focusable()
+                    .digitalCrownRotation($effort, from: 1, through: 10, by: 1, sensitivity: .low)
+
+                    Button {
+                        effort = min(10, effort + 1)
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(width: 40)
+                }
+
+                Button {
+                    onChoice(.save(effort: Int(effort)))
+                } label: {
+                    Label("Save", systemImage: "checkmark")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+
+                if manager.isShortWorkout {
+                    Button(role: .destructive) {
+                        onChoice(.discard)
+                    } label: {
+                        Label("Discard", systemImage: "trash")
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+
+                Button("Cancel") { dismiss() }
                     .foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Edit set \(planSet.setNumber) of \(planSet.exerciseName)")
         }
+        .navigationTitle("End Workout")
     }
 }
 

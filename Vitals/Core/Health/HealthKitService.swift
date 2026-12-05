@@ -658,7 +658,7 @@ final class HealthKitService {
     /// Saves an effort score sample and links it to the workout.
     /// Effort failures are deliberately not fatal: the workout itself is already
     /// in Health by the time this runs.
-    private func relateEffort(_ score: Int, to workout: HKWorkout) async throws {
+    func relateEffort(_ score: Int, to workout: HKWorkout) async throws {
         guard let effortType = HKQuantityType.quantityType(forIdentifier: .workoutEffortScore) else {
             return
         }

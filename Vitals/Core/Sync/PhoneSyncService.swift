@@ -27,6 +27,14 @@ final class PhoneSyncService: NSObject {
         super.init()
     }
 
+    static let recordWristMotionKey = "motion.recordWristMotion"
+
+    /// Rep Counting Lab toggle: the watch records wrist motion during sets.
+    /// On by default (data for tuning the wrist counter).
+    static var recordWristMotion: Bool {
+        UserDefaults.standard.object(forKey: recordWristMotionKey) as? Bool ?? true
+    }
+
     private var session: WCSession? {
         guard WCSession.isSupported() else { return nil }
         return WCSession.default
@@ -104,6 +112,7 @@ final class PhoneSyncService: NSObject {
             SyncKeys.templates: data,
             // Uniquify each push; identical contexts are rejected by the API.
             SyncKeys.pushedAt: Date.now.timeIntervalSince1970,
+            SyncKeys.recordWristMotion: PhoneSyncService.recordWristMotion,
         ]
         if let settings {
             dict[SyncKeys.weightUnit] = settings.weightUnit.rawValue
@@ -153,6 +162,7 @@ final class PhoneSyncService: NSObject {
 
         let workout = WorkoutSession(title: finished.title, startedAt: finished.startedAt)
         workout.endedAt = finished.endedAt
+        workout.effortScore = finished.effortScore
         // The watch's HKWorkoutSession already wrote the HealthKit record.
         workout.savedToHealthKit = true
         context.insert(workout)

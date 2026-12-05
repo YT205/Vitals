@@ -22,6 +22,10 @@ final class WatchWorkoutManager: NSObject {
     // MARK: - Published state
 
     private(set) var isRunning = false
+    /// HKWorkoutSession paused: duration and calories stop accruing.
+    private(set) var isPaused = false
+    /// The finish screen (effort / save / discard / cancel) is showing.
+    var finishPromptShown = false
     private(set) var startDate: Date?
     private(set) var workoutTitle = ""
 
@@ -125,10 +129,19 @@ final class WatchWorkoutManager: NSObject {
 
     // MARK: - Elapsed
 
+    /// Active time, excluding pauses (the builder tracks pause events).
+    var elapsedSeconds: TimeInterval {
+        if let builder { return builder.elapsedTime(at: .now) }
+        guard let startDate else { return 0 }
+        return Date.now.timeIntervalSince(startDate)
+    }
+
+    /// Under 10 minutes: probably a false start, so discarding is offered.
+    var isShortWorkout: Bool { elapsedSeconds < 10 * 60 }
+
     var elapsedText: String {
-        guard let startDate else { return "0:00" }
-        let seconds = Date.now.timeIntervalSince(startDate)
-        let total = Int(seconds)
+        guard startDate != nil else { return "0:00" }
+        let total = Int(elapsedSeconds)
         if total >= 3600 {
             return String(format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
         }
@@ -187,17 +200,17 @@ final class WatchWorkoutManager: NSObject {
         if let energy = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned) {
             share.insert(energy)
         }
+        // Effort 1–10 from the finish screen, linked to the workout.
+        if let effort = HKQuantityType.quantityType(forIdentifier: .workoutEffortScore) {
+            share.insert(effort)
+        }
 
         try? await healthStore.requestAuthorization(toShare: share, read: read)
     }
 
-    /// Starts a session from one of the phone's synced templates. There is no
-    /// blank-workout path on purpose: plans are made on the phone.
-    func startWorkout(template: SyncTemplate) async {
-        guard !isRunning else { return }
-        errorMessage = nil
-
-        // Flatten the plan into the session's set list, in order.
+    /// The plan flattened into the session's set list, in order, with coach
+    /// targets attached.
+    private static func plannedSets(from template: SyncTemplate) -> [PerformedSet] {
         var flattened: [PerformedSet] = []
         for (order, item) in template.items.enumerated() {
             // Coach targets from the synced plan (= last time's numbers).
@@ -229,6 +242,28 @@ final class WatchWorkoutManager: NSObject {
                 )
             }
         }
+        return flattened
+    }
+
+    #if DEBUG
+    /// Simulator layout checks only: a running workout without HealthKit.
+    func startPreview(template: SyncTemplate) {
+        workoutTitle = template.name
+        sets = Self.plannedSets(from: template)
+        currentIndex = 0
+        startDate = .now.addingTimeInterval(-372)
+        isRunning = true
+        phase = .idle
+    }
+    #endif
+
+    /// Starts a session from one of the phone's synced templates. There is no
+    /// blank-workout path on purpose: plans are made on the phone.
+    func startWorkout(template: SyncTemplate) async {
+        guard !isRunning else { return }
+        errorMessage = nil
+
+        let flattened = Self.plannedSets(from: template)
         guard !flattened.isEmpty else {
             errorMessage = "This workout has no sets. Add some on your iPhone."
             return
@@ -269,7 +304,9 @@ final class WatchWorkoutManager: NSObject {
         }
     }
 
-    func endWorkout() async {
+    /// Saves the workout to Health (with effort, if given) and sends the
+    /// performed sets to the phone.
+    func finishWorkout(effortScore: Int?) async {
         guard let session, let builder else { return }
         if phase == .set { cancelMotionRecording() }
         goIdle()
@@ -280,7 +317,10 @@ final class WatchWorkoutManager: NSObject {
         session.end()
         do {
             try await builder.endCollection(at: end)
-            try await builder.finishWorkout()
+            if let workout = try await builder.finishWorkout(), let effortScore {
+                // Not fatal if it fails: the workout is already saved.
+                try? await HealthKitService.shared.relateEffort(effortScore, to: workout)
+            }
         } catch {
             errorMessage = "Saving to Health failed: \(error.localizedDescription)"
         }
@@ -289,7 +329,7 @@ final class WatchWorkoutManager: NSObject {
         // and plan write-back all happen there.
         let performed = sets.filter { $0.isDone && ($0.weightKg > 0 || $0.reps > 0) }
         if !performed.isEmpty {
-            let finished = SyncFinishedWorkout(
+            var finished = SyncFinishedWorkout(
                 title: workoutTitle,
                 startedAt: start,
                 endedAt: end,
@@ -306,19 +346,62 @@ final class WatchWorkoutManager: NSObject {
                     )
                 }
             )
+            finished.effortScore = effortScore
             WatchSyncService.shared.sendFinishedWorkout(finished)
         }
         flushMotionRecordings()
+        resetState()
+    }
 
+    /// Throws the workout away: nothing saved to Health or sent to the phone.
+    func discardWorkout() async {
+        guard let session, let builder else { return }
+        if phase == .set { cancelMotionRecording() }
+        goIdle()
+        stopTicking()
+        session.end()
+        try? await builder.endCollection(at: .now)
+        builder.discardWorkout()
+        pendingMotion = [:]
+        resetState()
+    }
+
+    func pause() {
+        guard isRunning, !isPaused else { return }
+        session?.pause()
+        isPaused = true
+        Haptics.light()
+    }
+
+    func resume() {
+        guard isRunning, isPaused else { return }
+        session?.resume()
+        isPaused = false
+        Haptics.light()
+    }
+
+    private func resetState() {
         self.session = nil
         self.builder = nil
         isRunning = false
+        isPaused = false
+        finishPromptShown = false
         startDate = nil
         workoutTitle = ""
         heartRate = 0
         activeEnergy = 0
         sets = []
         currentIndex = 0
+    }
+
+    /// Skip ahead or go back: the next set becomes the first unfinished set
+    /// of this exercise. Not while a set is running.
+    func jump(toExercise name: String) {
+        guard phase != .set,
+              let index = sets.indices.first(where: { sets[$0].exerciseName == name && !sets[$0].isDone })
+        else { return }
+        currentIndex = index
+        Haptics.light()
     }
 
     // MARK: - Set flow
@@ -522,7 +605,12 @@ extension WatchWorkoutManager: HKWorkoutSessionDelegate {
         didChangeTo toState: HKWorkoutSessionState,
         from fromState: HKWorkoutSessionState,
         date: Date
-    ) {}
+    ) {
+        // Keep the Pause/Resume button honest if the system changes state.
+        Task { @MainActor in
+            self.isPaused = toState == .paused
+        }
+    }
 
     nonisolated func workoutSession(
         _ workoutSession: HKWorkoutSession,

@@ -8,6 +8,7 @@ struct RepLabView: View {
     private var store: MotionRecordingStore { .shared }
 
     @State private var confirmDeleteAll = false
+    @AppStorage(PhoneSyncService.recordWristMotionKey) private var recordWristMotion = true
 
     private var watchCount: Int { store.entries.filter { $0.header.source == .watch }.count }
     private var phoneCount: Int { store.entries.filter { $0.header.source == .phone }.count }
@@ -21,6 +22,14 @@ struct RepLabView: View {
                 } label: {
                     Label("Stack Recorder", systemImage: "square.stack.3d.up")
                 }
+                Toggle(isOn: $recordWristMotion) {
+                    Label("Record Wrist Motion on Watch", systemImage: "applewatch")
+                }
+                .onChange(of: recordWristMotion) {
+                    PhoneSyncService.shared.pushTemplates(settings: settings)
+                }
+            } footer: {
+                Text("Saves wrist motion during watch sets, for tuning the wrist rep counter.")
             }
 
             Section {

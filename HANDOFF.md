@@ -123,6 +123,19 @@ across presentations and it caused a long-lived "always edits Set 1" bug.
 
 ## Watch app
 
+(2026-12-05) While a workout runs, `WatchRootView` shows only
+`ActiveWorkoutPages` (Metrics · Current Set · Now Playing); the app's other
+pages come back afterwards. Metrics has Pause/Resume (`HKWorkoutSession.pause`;
+duration from `builder.elapsedTime`) and End. End opens a finish sheet with
+effort 1–10 (Digital Crown), Save (effort is related to the HKWorkout and sent
+to the phone), Cancel, and Discard under 10 min (`builder.discardWorkout()`).
+The set page puts the dial and controls side by side, with a compact exercise
+list where tapping an exercise jumps to it. The "Record motion" toggle lives in
+the phone's Rep Counting Lab and syncs via `SyncKeys.recordWristMotion`. Debug
+layout check: `-vitalsScreenshot workout|metrics|finish` (preview workout, no
+HealthKit).
+
+
 Real `HKWorkoutSession` + `HKLiveWorkoutBuilder` (live HR/kcal on wrist,
 survives wrist-down) in `WatchWorkoutManager` (NSObject singleton, same
 date-anchored dial phases as the phone). Pages (horizontal): workout

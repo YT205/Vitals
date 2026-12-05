@@ -117,6 +117,11 @@ final class WatchSyncService: NSObject {
             UserDefaults.standard.set(data, forKey: Self.templatesKey)
         }
 
+        // Rep Counting Lab toggle on the phone: record wrist motion in sets.
+        if let record = context[SyncKeys.recordWristMotion] as? Bool {
+            UserDefaults.standard.set(record, forKey: WatchWorkoutManager.recordMotionKey)
+        }
+
         // Mirror the phone's unit preferences so numbers read the same.
         guard let settings else { return }
         if let raw = context[SyncKeys.weightUnit] as? String,
