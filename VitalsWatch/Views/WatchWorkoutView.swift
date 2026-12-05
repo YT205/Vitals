@@ -231,14 +231,25 @@ private struct CurrentSetPage: View {
     @State private var expanded: Set<String> = []
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 8) {
-                if manager.isPaused {
-                    pausedBanner
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 8) {
+                    if manager.isPaused {
+                        pausedBanner
+                    }
+                    currentSetCard
+                    exerciseList
+                        .id("exercises")
                 }
-                currentSetCard
-                exerciseList
             }
+            #if DEBUG
+            .task {
+                if WatchScreenshot.mode == "list" {
+                    try? await Task.sleep(for: .seconds(1))
+                    proxy.scrollTo("exercises", anchor: .top)
+                }
+            }
+            #endif
         }
         .sheet(item: $editingSet) { target in
             EditSetSheet(target: target)
@@ -283,9 +294,9 @@ private struct CurrentSetPage: View {
                             .foregroundStyle(.secondary)
                     }
                     Text(current.exerciseName)
-                        .font(.headline)
+                        .font(.title3.weight(.semibold))
                         .lineLimit(2)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.9)
                 }
                 .multilineTextAlignment(.center)
 
@@ -402,70 +413,92 @@ private struct CurrentSetPage: View {
     }
 
     private var exerciseList: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             Text("Exercises")
-                .font(.caption2)
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 4)
 
             ForEach(exerciseOrder, id: \.self) { name in
-                let sets = manager.sets.filter { $0.exerciseName == name }
-                let isCurrent = manager.currentSet?.exerciseName == name
-                let allDone = sets.allSatisfy(\.isDone)
-
-                Button {
-                    if allDone {
-                        if expanded.contains(name) { expanded.remove(name) } else { expanded.insert(name) }
-                    } else if !isCurrent {
-                        manager.jump(toExercise: name)
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: allDone ? "checkmark.circle.fill" : (isCurrent ? "arrow.right.circle.fill" : "circle"))
-                            .foregroundStyle(allDone ? Color.green : (isCurrent ? Color.accentColor : Color.secondary))
-                        Text(name)
-                            .lineLimit(1)
-                        Spacer(minLength: 2)
-                        Text("\(sets.filter(\.isDone).count)/\(sets.count)")
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
-                    .font(.caption)
-                }
-                .buttonStyle(.bordered)
-                // No switching mid-set.
-                .disabled(manager.phase == .set && !isCurrent)
-
-                // The current exercise (or an opened finished one): its sets,
-                // tap to fix a number.
-                if isCurrent || expanded.contains(name) {
-                    ForEach(sets) { planSet in
-                        setRow(planSet)
-                    }
-                }
+                exerciseCard(name)
             }
         }
         .padding(.bottom, 8)
     }
 
-    private func setRow(_ planSet: WatchWorkoutManager.PerformedSet) -> some View {
+    /// One card per exercise: header (status, full name, done/total) and,
+    /// for the current or an opened exercise, its sets in the same card at
+    /// the same text size.
+    private func exerciseCard(_ name: String) -> some View {
+        let sets = manager.sets.filter { $0.exerciseName == name }
+        let isCurrent = manager.currentSet?.exerciseName == name
+        let allDone = sets.allSatisfy(\.isDone)
+        let showSets = isCurrent || expanded.contains(name)
+        let locked = manager.phase == .set && !isCurrent
+
+        return VStack(spacing: 0) {
+            Button {
+                if allDone {
+                    if expanded.contains(name) { expanded.remove(name) } else { expanded.insert(name) }
+                } else if !isCurrent {
+                    manager.jump(toExercise: name)
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: allDone ? "checkmark.circle.fill" : (isCurrent ? "arrow.right.circle.fill" : "circle"))
+                        .foregroundStyle(allDone ? Color.green : (isCurrent ? Color.accentColor : Color.secondary))
+                    Text(name)
+                        .font(.footnote.weight(.semibold))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 2)
+                    Text("\(sets.filter(\.isDone).count)/\(sets.count)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            // No switching mid-set.
+            .disabled(locked)
+
+            if showSets {
+                ForEach(sets) { planSet in
+                    Divider().padding(.leading, 10)
+                    setRow(planSet, isNext: planSet.id == manager.currentSet?.id)
+                }
+            }
+        }
+        .background(
+            isCurrent ? Color.accentColor.opacity(0.18) : Color.white.opacity(0.1),
+            in: .rect(cornerRadius: 12)
+        )
+        .opacity(locked ? 0.5 : 1)
+    }
+
+    private func setRow(_ planSet: WatchWorkoutManager.PerformedSet, isNext: Bool) -> some View {
         Button {
             editingSet = planSet
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Text("\(planSet.setNumber)")
                     .foregroundStyle(.secondary)
-                    .frame(width: 14)
+                    .frame(width: 14, alignment: .leading)
                 Text("\(weightText(planSet.weightKg)) × \(planSet.reps)")
                     .monospacedDigit()
+                    .fontWeight(isNext ? .semibold : .regular)
                 Spacer(minLength: 0)
-                if planSet.isDone {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(.green)
-                }
+                Image(systemName: planSet.isDone ? "checkmark" : "pencil")
+                    .font(.caption2)
+                    .foregroundStyle(planSet.isDone ? Color.green : Color.secondary)
             }
-            .font(.caption2)
+            .font(.footnote)
             .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Edit set \(planSet.setNumber) of \(planSet.exerciseName)")
